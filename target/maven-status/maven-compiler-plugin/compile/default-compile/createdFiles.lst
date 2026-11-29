@@ -1,8 +1,13 @@
-kantinqueue\common\MenuItem.class
 kantinqueue\common\Role.class
+kantinqueue\common\MenuItem.class
+kantinqueue\server\ClientHandler.class
 kantinqueue\common\FileTransferUtil.class
 kantinqueue\common\OrderStatus.class
 kantinqueue\common\Protocol.class
+kantinqueue\server\KantinServer.class
 kantinqueue\common\Order.class
 kantinqueue\common\ItemCodec.class
+kantinqueue\server\OrderManager.class
 kantinqueue\Main.class
+kantinqueue\server\ServerLogger.class
+kantinqueue\server\SessionManager.class

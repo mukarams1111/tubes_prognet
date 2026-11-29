@@ -1,0 +1,22 @@
+﻿feat(server): implementasi server TCP multithreaded dengan routing lengkap
+
+Komponen server:
+- KantinServer: ServerSocket port 5555, loop accept(), Thread-per-Client
+- ClientHandler: Runnable dengan readUTF dispatch, synchronized(dos), transfer MENU_DATA biner
+- SessionManager: ConcurrentHashMap client aktif per Role dengan defensive copy
+- OrderManager: penyimpanan pesanan thread-safe, total dihitung ulang di server,
+  validasi state machine via OrderStatus, nomor antrean dari AtomicInteger
+- ServerLogger: BufferedWriter append ke server_log.txt + konsol, thread-safe
+
+Alur protokol yang sudah diverifikasi end-to-end:
+- REGISTER -> 6x MENU_DATA (header teks + payload biner) 
+- CREATE_ORDER -> ORDER_CREATED dengan selective routing ke Kasir dan Pembeli pemilik
+- Fallback gambar: byte kosong jika file menu_images tidak ada
+
+Pengujian:
+- 31 unit test lulus (16 common + 15 server)
+- Verifikasi manual via TcpClient PowerShell: dua koneksi berurutan, disconnect bersih
+- scripts/test-client.ps1 untuk uji end-to-end handshake + pesanan
+- scripts/test-cashier.ps1 untuk uji VERIFY_PAYMENT (dijalankan pada iterasi berikutnya)
+
+Catatan: penanda MENU_DATA_END dan urutan menu deterministik akan ditambahkan di Iterasi 3.

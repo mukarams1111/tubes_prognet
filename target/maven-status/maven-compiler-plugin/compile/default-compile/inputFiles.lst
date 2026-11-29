@@ -6,3 +6,8 @@ C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\common\Ord
 C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\common\Protocol.java
 C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\common\Role.java
 C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\Main.java
+C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\server\ClientHandler.java
+C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\server\KantinServer.java
+C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\server\OrderManager.java
+C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\server\ServerLogger.java
+C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\server\SessionManager.java
