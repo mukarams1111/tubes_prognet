@@ -1,0 +1,29 @@
+# Maven
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+
+# VSCode (biarkan settings & launch)
+.vscode/*.log
+.vscode/launch.json.bak
+
+# Java
+*.class
+*.jar
+!lib/*.jar
+hs_err_pid*
+replay_pid*
+
+# Runtime artifacts KantinQueue
+server_log.txt
+rekap_penjualan.csv
+struk_*.txt
+assets/menu_images/*.tmp
+
+# OS
+.DS_Store
+Thumbs.db

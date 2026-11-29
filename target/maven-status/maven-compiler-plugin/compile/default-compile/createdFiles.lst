@@ -1,0 +1,8 @@
+kantinqueue\common\MenuItem.class
+kantinqueue\common\Role.class
+kantinqueue\common\FileTransferUtil.class
+kantinqueue\common\OrderStatus.class
+kantinqueue\common\Protocol.class
+kantinqueue\common\Order.class
+kantinqueue\common\ItemCodec.class
+kantinqueue\Main.class
