@@ -102,6 +102,7 @@ public class OrderManager {
     */
    public synchronized Order createOrder(String identifier,
          Map<String, Integer> items,
+         Map<String, String> catatanPerItem,
          String catatan) {
       if (items == null || items.isEmpty())
          return null;
@@ -120,9 +121,17 @@ public class OrderManager {
 
       int nomor = antreanCounter.incrementAndGet();
       String orderId = "ORD-" + orderIdCounter.incrementAndGet();
-      Order order = new Order(orderId, nomor, identifier, validItems, catatan, total);
+      Order order = new Order(orderId, nomor, identifier, validItems,
+            catatanPerItem, catatan, total);
       orders.put(orderId, order);
       return order;
+   }
+
+   /** Overload backward-compatible untuk test lama. */
+   public synchronized Order createOrder(String identifier,
+         Map<String, Integer> items,
+         String catatan) {
+      return createOrder(identifier, items, java.util.Collections.emptyMap(), catatan);
    }
 
    /**

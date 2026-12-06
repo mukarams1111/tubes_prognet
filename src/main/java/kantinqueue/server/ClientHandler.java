@@ -17,6 +17,7 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -149,6 +150,7 @@ public class ClientHandler implements Runnable {
                   String.valueOf(o.getNomorAntrean()),
                   o.getIdentifier(),
                   o.getItemsSummary(),
+                  buildItemsDetail(o), // field baru
                   o.getCatatan(),
                   String.valueOf(o.getTotalHarga()),
                   o.getStatus().name());
@@ -167,35 +169,62 @@ public class ClientHandler implements Runnable {
          return;
       }
       String ident = Protocol.sanitize(p[1]);
-      Map<String, Integer> items = ItemCodec.decode(p[2]);
+      var entries = ItemCodec.decodeDetailed(p[2]);
       String catatan = Protocol.sanitize(p[3]);
-      // p[4] = total dari client (diabaikan, server hitung ulang)
 
-      Order order = orders.createOrder(ident, items, catatan);
+      Map<String, Integer> items = new LinkedHashMap<>();
+      Map<String, String> catatanPerItem = new LinkedHashMap<>();
+      for (var e : entries) {
+         items.merge(e.menuId(), e.qty(), Integer::sum);
+         if (!e.catatan().isEmpty()) {
+            catatanPerItem.put(e.menuId(), e.catatan());
+         }
+      }
+
+      Order order = orders.createOrder(ident, items, catatanPerItem, catatan);
       if (order == null) {
          log.warn("[conn#" + connectionId + "] CREATE_ORDER ditolak (item tidak valid)");
          return;
       }
       log.info("[conn#" + connectionId + "] Pesanan dibuat: " + order);
 
+      String itemsDetail = buildItemsDetail(order);
+
       String broadcast = Protocol.build(Protocol.ORDER_CREATED,
             order.getId(),
             String.valueOf(order.getNomorAntrean()),
             order.getIdentifier(),
             order.getItemsSummary(),
+            itemsDetail, // field baru
             order.getCatatan(),
             String.valueOf(order.getTotalHarga()));
 
-      // ke semua KASIR
-      for (ClientHandler c : sessions.getByRole(Role.KASIR)) {
+      for (ClientHandler c : sessions.getByRole(Role.KASIR))
          c.sendText(broadcast);
-      }
-      // ke pembeli pemilik (identitas dicocokkan via identifier)
       for (ClientHandler c : sessions.getByRole(Role.PEMBELI)) {
-         if (order.getIdentifier().equals(c.getIdentifier())) {
+         if (order.getIdentifier().equals(c.getIdentifier()))
             c.sendText(broadcast);
-         }
       }
+   }
+
+   private String buildItemsDetail(Order order) {
+      StringBuilder sb = new StringBuilder();
+      boolean first = true;
+      for (var e : order.getItems().entrySet()) {
+         if (!first)
+            sb.append('~');
+         String menuId = e.getKey();
+         int qty = e.getValue();
+         MenuItem mi = orders.getMenu(menuId);
+         String nama = mi != null ? mi.getNama() : menuId;
+         sb.append(nama).append(" x").append(qty);
+         String cat = order.getCatatanPerItem().get(menuId);
+         if (cat != null && !cat.isEmpty()) {
+            sb.append(" (").append(cat).append(")");
+         }
+         first = false;
+      }
+      return sb.toString();
    }
 
    private void handleVerifyPayment(String[] p) {
@@ -273,13 +302,32 @@ public class ClientHandler implements Runnable {
       String msg = Protocol.build(Protocol.ORDER_STATUS_UPDATED, orderId, status.name());
       Order order = orders.getOrder(orderId);
 
-      // ke Kasir dan Dapur: semua
+      // Kasir selalu terima update status
       for (ClientHandler c : sessions.getByRole(Role.KASIR))
          c.sendText(msg);
-      for (ClientHandler c : sessions.getByRole(Role.DAPUR))
-         c.sendText(msg);
 
-      // ke Pembeli pemilik: hanya yang identifier-nya cocok
+      // Dapur: jika baru masuk DIPROSES_DAPUR, kirim snapshot lengkap
+      // supaya kartu bisa dibuat. Untuk status lain, cukup status update.
+      if (order != null) {
+         for (ClientHandler c : sessions.getByRole(Role.DAPUR)) {
+            if (status == OrderStatus.DIPROSES_DAPUR) {
+               String snap = Protocol.build(Protocol.ORDER_SNAPSHOT,
+                     order.getId(),
+                     String.valueOf(order.getNomorAntrean()),
+                     order.getIdentifier(),
+                     order.getItemsSummary(),
+                     buildItemsDetail(order),
+                     order.getCatatan(),
+                     String.valueOf(order.getTotalHarga()),
+                     order.getStatus().name());
+               c.sendText(snap);
+            } else {
+               c.sendText(msg);
+            }
+         }
+      }
+
+      // Pembeli pemilik: cukup status update
       if (order != null) {
          for (ClientHandler c : sessions.getByRole(Role.PEMBELI)) {
             if (order.getIdentifier().equals(c.getIdentifier())) {

@@ -245,34 +245,27 @@ public class CashierUI {
    private class CashierListener implements MessageListener {
 
       @Override
-      public void onMenuData(String id, String nama, long harga, boolean tersedia, byte[] gambar) {
-         SwingUtilities.invokeLater(() -> {
-            stockPanel.addMenu(id, nama, tersedia);
-            orderModel.addMenuName(id, nama); // ← BARU
-         });
-      }
-
-      @Override
       public void onOrderCreated(String orderId, int nomorAntrean, String ident,
-            String itemsSummary, String catatan, long total) {
+            String itemsSummary, String itemsDetail,
+            String catatan, long total) {
          SwingUtilities.invokeLater(() -> {
             orderModel.addOrUpdate(orderId, nomorAntrean, ident, itemsSummary,
-                  catatan, total, OrderStatus.MENUNGGU_BAYAR);
+                  itemsDetail, catatan, total, OrderStatus.MENUNGGU_BAYAR);
             refreshTotalLabel();
          });
       }
 
       @Override
       public void onOrderSnapshot(String orderId, int nomorAntrean, String ident,
-            String itemsSummary, String catatan, long total,
-            String status) {
+            String itemsSummary, String itemsDetail,
+            String catatan, long total, String status) {
          OrderStatus s = OrderStatus.fromString(status);
          if (s == null)
             s = OrderStatus.MENUNGGU_BAYAR;
          final OrderStatus fs = s;
          SwingUtilities.invokeLater(() -> {
             orderModel.addOrUpdate(orderId, nomorAntrean, ident, itemsSummary,
-                  catatan, total, fs);
+                  itemsDetail, catatan, total, fs);
             refreshTotalLabel();
          });
       }

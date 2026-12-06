@@ -6,14 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Model pesanan. items disimpan sebagai Map<menuId, qty> dengan urutan insert.
- */
 public class Order {
    private final String id;
    private final int nomorAntrean;
-   private final String identifier; // Meja-05 / nama pembeli
-   private final Map<String, Integer> items; // menuId -> qty
+   private final String identifier;
+   private final Map<String, Integer> items;
+   private final Map<String, String> catatanPerItem; // ← BARU
    private final String catatan;
    private final long totalHarga;
    private final Instant waktuPesan;
@@ -22,10 +20,25 @@ public class Order {
 
    public Order(String id, int nomorAntrean, String identifier,
          Map<String, Integer> items, String catatan, long totalHarga) {
+      this(id, nomorAntrean, identifier, items,
+            Collections.emptyMap(), catatan, totalHarga);
+   }
+
+   public Order(String id, int nomorAntrean, String identifier,
+         Map<String, Integer> items, Map<String, String> catatanPerItem,
+         String catatan, long totalHarga) {
       this.id = Objects.requireNonNull(id);
       this.nomorAntrean = nomorAntrean;
       this.identifier = Objects.requireNonNull(identifier);
       this.items = new LinkedHashMap<>(items);
+      this.catatanPerItem = new LinkedHashMap<>();
+      if (catatanPerItem != null) {
+         for (var e : catatanPerItem.entrySet()) {
+            if (e.getValue() != null && !e.getValue().isBlank()) {
+               this.catatanPerItem.put(e.getKey(), e.getValue());
+            }
+         }
+      }
       this.catatan = catatan == null ? "" : catatan;
       this.totalHarga = totalHarga;
       this.waktuPesan = Instant.now();
@@ -48,6 +61,10 @@ public class Order {
       return Collections.unmodifiableMap(items);
    }
 
+   public Map<String, String> getCatatanPerItem() {
+      return Collections.unmodifiableMap(catatanPerItem);
+   }
+
    public String getCatatan() {
       return catatan;
    }
@@ -64,7 +81,6 @@ public class Order {
       return status;
    }
 
-   /** Transisi status dengan validasi state machine. Return true jika berhasil. */
    public synchronized boolean updateStatus(OrderStatus target) {
       if (status.canTransitionTo(target)) {
          status = target;
@@ -73,7 +89,7 @@ public class Order {
       return false;
    }
 
-   /** Ringkasan item untuk protokol, mis. "M01x2,M03x1". */
+   /** Ringkasan teknis: "M01x2,M04x1". Dipakai di protokol ORDER_CREATED. */
    public String getItemsSummary() {
       StringBuilder sb = new StringBuilder();
       boolean first = true;

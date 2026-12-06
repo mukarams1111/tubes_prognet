@@ -8,6 +8,8 @@ import kantinqueue.common.Protocol;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.table.AbstractTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -17,37 +19,42 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
-/**
- * UI Pembeli: katalog bergambar, keranjang, kirim pesanan,
- * panel status pesanan real-time, dan simpan struk.
- */
 public class CustomerUI {
 
    private final JFrame frame;
    private final ClientConnection conn;
    private final String identifier;
 
-   // Katalog & keranjang
    private final JPanel catalogPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
    private final Map<String, MenuCardPanel> cardsById = new HashMap<>();
+   private final Map<String, MenuInfo> menuInfoMap = new HashMap<>();
+
    private final CartTableModel cartModel = new CartTableModel();
    private final JTable cartTable = new JTable(cartModel);
    private final JLabel totalLabel = new JLabel("Total: Rp0");
-   private final JTextField catatanField = new JTextField(20);
+   private final JTextField catatanGlobalField = new JTextField(20);
    private final JButton kirimBtn = new JButton("Kirim Pesanan");
 
-   // Status pesanan
+   // Status pesanan aktif (terakhir)
    private final JLabel statusTitle = new JLabel("Belum ada pesanan aktif");
    private final JLabel statusDetail = new JLabel(" ");
    private final JButton simpanStrukBtn = new JButton("Simpan Struk (.txt)");
 
-   // State
+   // Riwayat pesanan (semua pesanan pembeli ini)
+   private final OrderHistoryTableModel historyModel = new OrderHistoryTableModel();
+   private final JTable historyTable = new JTable(historyModel);
+
+   // State pesanan terakhir (yang sedang ditampilkan di status besar)
    private String currentOrderId = null;
    private int currentNomorAntrean = 0;
-   private String currentItemsSummary = "";
+   private String currentItemsDetail = "";
    private String currentCatatan = "";
    private long currentTotal = 0;
    private OrderStatus currentStatus = null;
@@ -70,16 +77,18 @@ public class CustomerUI {
       // Katalog
       catalogPanel.setBorder(BorderFactory.createTitledBorder("Menu"));
       JScrollPane catalogScroll = new JScrollPane(catalogPanel);
-      catalogScroll.setPreferredSize(new Dimension(700, 320));
+      catalogScroll.setPreferredSize(new Dimension(700, 280));
 
       // Keranjang
-      cartTable.setRowHeight(24);
-      cartTable.getColumnModel().getColumn(0).setPreferredWidth(200);
+      cartTable.setRowHeight(26);
+      cartTable.getColumnModel().getColumn(0).setPreferredWidth(180);
       cartTable.getColumnModel().getColumn(1).setPreferredWidth(80);
-      cartTable.getColumnModel().getColumn(2).setPreferredWidth(50);
-      cartTable.getColumnModel().getColumn(3).setPreferredWidth(100);
+      cartTable.getColumnModel().getColumn(2).setPreferredWidth(40);
+      cartTable.getColumnModel().getColumn(3).setPreferredWidth(160);
+      cartTable.getColumnModel().getColumn(4).setPreferredWidth(100);
       JScrollPane cartScroll = new JScrollPane(cartTable);
-      cartScroll.setBorder(BorderFactory.createTitledBorder("Keranjang"));
+      cartScroll.setBorder(BorderFactory.createTitledBorder(
+            "Keranjang (kolom Catatan bisa diedit langsung)"));
 
       JButton hapusBtn = new JButton("Hapus Baris");
       hapusBtn.addActionListener(e -> {
@@ -98,9 +107,9 @@ public class CustomerUI {
       JPanel cartActions = new JPanel(new FlowLayout(FlowLayout.LEFT));
       cartActions.add(hapusBtn);
       cartActions.add(kosongkanBtn);
-      cartActions.add(new JLabel("Catatan:"));
-      catatanField.setToolTipText("mis. tidak pedas, tanpa es");
-      cartActions.add(catatanField);
+      cartActions.add(new JLabel("Catatan umum:"));
+      catatanGlobalField.setToolTipText("mis. bawa pulang, makan di tempat");
+      cartActions.add(catatanGlobalField);
 
       totalLabel.setFont(totalLabel.getFont().deriveFont(Font.BOLD, 14f));
       JPanel cartSouth = new JPanel(new BorderLayout());
@@ -114,10 +123,10 @@ public class CustomerUI {
       cartWrapper.add(cartActions, BorderLayout.NORTH);
       cartWrapper.add(cartSouth, BorderLayout.SOUTH);
 
-      // Status pesanan
+      // Panel status besar (pesanan terakhir)
       JPanel statusPanel = new JPanel();
       statusPanel.setLayout(new BoxLayout(statusPanel, BoxLayout.Y_AXIS));
-      statusPanel.setBorder(BorderFactory.createTitledBorder("Status Pesanan Saya"));
+      statusPanel.setBorder(BorderFactory.createTitledBorder("Pesanan Terakhir"));
       statusTitle.setFont(statusTitle.getFont().deriveFont(Font.BOLD, 16f));
       statusTitle.setOpaque(true);
       statusTitle.setBorder(new EmptyBorder(8, 12, 8, 12));
@@ -132,19 +141,42 @@ public class CustomerUI {
       statusPanel.add(strukPanel);
       simpanStrukBtn.setEnabled(false);
 
-      // Layout utama: katalog kiri, kanan keranjang + status
-      JPanel right = new JPanel(new BorderLayout(8, 8));
-      right.add(cartWrapper, BorderLayout.CENTER);
-      right.add(statusPanel, BorderLayout.SOUTH);
+      // Riwayat pesanan (tabel)
+      historyTable.setRowHeight(24);
+      historyTable.getColumnModel().getColumn(0).setPreferredWidth(50);
+      historyTable.getColumnModel().getColumn(1).setPreferredWidth(80);
+      historyTable.getColumnModel().getColumn(2).setPreferredWidth(280);
+      historyTable.getColumnModel().getColumn(3).setPreferredWidth(80);
+      historyTable.getColumnModel().getColumn(4).setPreferredWidth(140);
+      JScrollPane historyScroll = new JScrollPane(historyTable);
+      historyScroll.setBorder(BorderFactory.createTitledBorder(
+            "Riwayat Semua Pesanan Saya"));
+
+      // Layout kanan: keranjang, status, riwayat
+      JPanel right = new JPanel(new GridBagLayout());
+      GridBagConstraints gbc = new GridBagConstraints();
+      gbc.insets = new Insets(4, 4, 4, 4);
+      gbc.gridx = 0;
+      gbc.weightx = 1.0;
+      gbc.fill = GridBagConstraints.BOTH;
+
+      gbc.gridy = 0;
+      gbc.weighty = 0.55;
+      right.add(cartWrapper, gbc);
+      gbc.gridy = 1;
+      gbc.weighty = 0.25;
+      right.add(statusPanel, gbc);
+      gbc.gridy = 2;
+      gbc.weighty = 0.20;
+      right.add(historyScroll, gbc);
 
       JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
             catalogScroll, right);
-      split.setResizeWeight(0.6);
+      split.setResizeWeight(0.55);
 
       frame.add(top, BorderLayout.NORTH);
       frame.add(split, BorderLayout.CENTER);
 
-      // Action listeners
       kirimBtn.addActionListener(e -> kirimPesanan());
       simpanStrukBtn.addActionListener(e -> simpanStruk());
 
@@ -155,7 +187,7 @@ public class CustomerUI {
          }
       });
 
-      frame.setSize(1200, 720);
+      frame.setSize(1280, 780);
       frame.setLocationRelativeTo(null);
       frame.setVisible(true);
 
@@ -166,16 +198,10 @@ public class CustomerUI {
    // ========== Aksi ==========
 
    private void tambahKeKeranjang(String menuId, int qty) {
-      MenuCardPanel card = cardsById.get(menuId);
-      if (card == null)
-         return;
-      // Ambil data menu dari katalog (nama & harga)
-      // Kita simpan via naming pattern di kartu (lihat listener onMenuData)
-      // Untuk kesederhanaan, kita cari di listener map
       MenuInfo info = menuInfoMap.get(menuId);
       if (info == null)
          return;
-      cartModel.addOrIncrement(menuId, info.nama(), info.harga(), qty);
+      cartModel.addOrIncrement(menuId, info.nama(), info.harga(), qty, "");
       refreshTotal();
    }
 
@@ -189,43 +215,110 @@ public class CustomerUI {
                JOptionPane.INFORMATION_MESSAGE);
          return;
       }
-      Map<String, Integer> items = new HashMap<>();
+      List<ItemCodec.ItemEntry> entries = new ArrayList<>();
       for (CartTableModel.CartItem ci : cartModel.snapshot()) {
-         items.put(ci.menuId(), ci.qty());
+         entries.add(new ItemCodec.ItemEntry(ci.menuId(), ci.qty(), ci.catatan()));
       }
-      String encoded = ItemCodec.encode(items);
-      String catatan = Protocol.sanitize(catatanField.getText());
+      String encoded = ItemCodec.encodeDetailed(entries);
+      String catatanGlobal = Protocol.sanitize(catatanGlobalField.getText());
       long total = cartModel.totalHarga();
 
-      String frame_ = Protocol.build(Protocol.CREATE_ORDER,
-            identifier, encoded, catatan, String.valueOf(total));
-      conn.send(frame_);
-      kirimBtn.setEnabled(false);
-      statusTitle.setText("Menunggu konfirmasi server...");
+      conn.send(Protocol.build(Protocol.CREATE_ORDER,
+            identifier, encoded, catatanGlobal, String.valueOf(total)));
+
+      cartModel.clear();
+      catatanGlobalField.setText("");
+      refreshTotal();
+      statusTitle.setText("Mengirim pesanan...");
       statusTitle.setBackground(new Color(255, 235, 156));
    }
 
    private void simpanStruk() {
-      if (currentOrderId == null)
+      if (historyModel.getRowCount() == 0) {
+         JOptionPane.showMessageDialog(frame, "Belum ada pesanan.",
+               "Info", JOptionPane.INFORMATION_MESSAGE);
          return;
-      Path path = Path.of("struk_" + currentOrderId + ".txt");
+      }
+
+      Path path = Path.of("struk_" + identifier + ".txt");
+      DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
       try (Writer w = new OutputStreamWriter(
             new FileOutputStream(path.toFile()), StandardCharsets.UTF_8)) {
-         w.write("===== STRUK KANTINQUEUE =====\n");
-         w.write("Order ID    : " + currentOrderId + "\n");
-         w.write("No. Antrean : " + currentNomorAntrean + "\n");
+
+         w.write("=============================================\n");
+         w.write("           STRUK KANTINQUEUE\n");
+         w.write("=============================================\n");
          w.write("Pembeli     : " + identifier + "\n");
-         w.write("Item        : " + currentItemsSummary + "\n");
-         w.write("Catatan     : " + (currentCatatan.isEmpty() ? "-" : currentCatatan) + "\n");
-         w.write("Total       : Rp" + currentTotal + "\n");
-         w.write("Status      : " + (currentStatus == null ? "-" : currentStatus.name()) + "\n");
-         w.write("==============================\n");
-         JOptionPane.showMessageDialog(frame, "Struk disimpan: " + path.toAbsolutePath(),
-               "Sukses", JOptionPane.INFORMATION_MESSAGE);
-      } catch (IOException ex) {
-         JOptionPane.showMessageDialog(frame, "Gagal simpan struk: " + ex.getMessage(),
+         w.write("Dicetak     : " + LocalDateTime.now().format(fmt) + "\n");
+         w.write("=============================================\n\n");
+
+         long grandTotal = 0;
+         long cancelledTotal = 0;
+         int nomor = 1;
+
+         for (OrderHistoryTableModel.HistoryRow row : historyModel.snapshot()) {
+            if (row == null)
+               continue;
+
+            boolean cancelled = row.status() == OrderStatus.DIBATALKAN;
+
+            w.write("--- Pesanan " + nomor++ + " ---\n");
+            w.write("Order ID     : " + safe(row.orderId()) + "\n");
+            w.write("No. Antrean  : " + row.nomorAntrean() + "\n");
+            w.write("Items        :\n");
+
+            String detail = safe(row.itemsDetail());
+            if (detail.isEmpty()) {
+               w.write("  (tidak ada detail)\n");
+            } else {
+               for (String item : detail.split("~")) {
+                  if (!item.isBlank())
+                     w.write("  - " + item + "\n");
+               }
+            }
+
+            w.write("Catatan umum : "
+                  + (row.catatan() == null || row.catatan().isEmpty()
+                        ? "-"
+                        : row.catatan())
+                  + "\n");
+            w.write("Total        : Rp" + row.total()
+                  + (cancelled ? "  (DIBATALKAN)" : "") + "\n");
+            w.write("Status       : " + row.status().name() + "\n\n");
+
+            if (cancelled) {
+               cancelledTotal += row.total();
+            } else {
+               grandTotal += row.total();
+            }
+         }
+
+         w.write("=============================================\n");
+         w.write("GRAND TOTAL  : Rp" + grandTotal + "\n");
+         if (cancelledTotal > 0) {
+            w.write("Dibatalkan   : Rp" + cancelledTotal + " (tidak dihitung)\n");
+         }
+         w.write("=============================================\n");
+
+      } catch (Exception ex) {
+         // Tangkap SEMUA exception agar tidak silent
+         ex.printStackTrace();
+         JOptionPane.showMessageDialog(frame,
+               "Gagal simpan struk: " + ex.getClass().getSimpleName()
+                     + ": " + ex.getMessage(),
                "Error", JOptionPane.ERROR_MESSAGE);
+         return;
       }
+
+      // Popup sukses dipindah ke luar try-catch agar hanya muncul jika tidak ada exception
+      JOptionPane.showMessageDialog(frame,
+            "Struk disimpan: " + path.toAbsolutePath(),
+            "Sukses", JOptionPane.INFORMATION_MESSAGE);
+   }
+
+   private String safe(String s) {
+      return s == null ? "" : s;
    }
 
    // ========== Status visual ==========
@@ -235,8 +328,7 @@ public class CustomerUI {
          statusTitle.setText("Belum ada pesanan aktif");
          statusTitle.setBackground(new Color(230, 230, 230));
          statusDetail.setText(" ");
-         simpanStrukBtn.setEnabled(false);
-         kirimBtn.setEnabled(true);
+         simpanStrukBtn.setEnabled(historyModel.getRowCount() > 0);
          return;
       }
 
@@ -245,23 +337,23 @@ public class CustomerUI {
       switch (currentStatus) {
          case MENUNGGU_BAYAR -> {
             human = "Menunggu pembayaran di kasir";
-            bg = new Color(255, 235, 156); // kuning
+            bg = new Color(255, 235, 156);
          }
          case DIPROSES_DAPUR -> {
             human = "Lunas - pesanan diteruskan ke dapur";
-            bg = new Color(180, 220, 255); // biru
+            bg = new Color(180, 220, 255);
          }
          case SEDANG_DIMASAK -> {
             human = "Sedang dimasak";
-            bg = new Color(255, 200, 140); // oranye
+            bg = new Color(255, 200, 140);
          }
          case SIAP_DIAMBIL -> {
             human = "SIAP DIAMBIL - silakan ke counter!";
-            bg = new Color(160, 240, 160); // hijau
+            bg = new Color(160, 240, 160);
          }
          case DIBATALKAN -> {
             human = "Dibatalkan";
-            bg = new Color(255, 160, 160); // merah
+            bg = new Color(255, 160, 160);
          }
          default -> {
             human = currentStatus.name();
@@ -271,22 +363,83 @@ public class CustomerUI {
       statusTitle.setText("#" + currentNomorAntrean + " - " + human);
       statusTitle.setBackground(bg);
       statusDetail.setText("<html>Order " + currentOrderId + " | "
-            + currentItemsSummary + " | Rp" + currentTotal
+            + currentItemsDetail.replace("|", ", ")
             + (currentCatatan.isEmpty() ? "" : " | catatan: " + currentCatatan)
             + "</html>");
 
-      boolean bolehStruk = currentStatus == OrderStatus.DIPROSES_DAPUR
-            || currentStatus == OrderStatus.SEDANG_DIMASAK
-            || currentStatus == OrderStatus.SIAP_DIAMBIL;
-      simpanStrukBtn.setEnabled(bolehStruk);
-
-      // Pembeli boleh pesan lagi kapan saja. Keranjang kosong dicek saat klik.
-      kirimBtn.setEnabled(true);
+      simpanStrukBtn.setEnabled(historyModel.getRowCount() > 0);
    }
 
-   // ========== Katalog & listener ==========
+   // ========== Model riwayat ==========
 
-   private final Map<String, MenuInfo> menuInfoMap = new HashMap<>();
+   private static class OrderHistoryTableModel extends AbstractTableModel {
+      private static final String[] COLS = { "No", "Order ID", "Items", "Total", "Status" };
+
+      record HistoryRow(String orderId, int nomorAntrean, String itemsDetail,
+            String catatan, long total, OrderStatus status) {
+      }
+
+      private final List<HistoryRow> rows = new ArrayList<>();
+
+      @Override
+      public int getRowCount() {
+         return rows.size();
+      }
+
+      @Override
+      public int getColumnCount() {
+         return COLS.length;
+      }
+
+      @Override
+      public String getColumnName(int c) {
+         return COLS[c];
+      }
+
+      @Override
+      public Object getValueAt(int row, int col) {
+         HistoryRow r = rows.get(row);
+         return switch (col) {
+            case 0 -> r.nomorAntrean();
+            case 1 -> r.orderId();
+            case 2 -> r.itemsDetail().replace("|", ", ");
+            case 3 -> "Rp" + r.total();
+            case 4 -> r.status().name();
+            default -> null;
+         };
+      }
+
+      void addOrUpdate(String orderId, int nomor, String itemsDetail,
+            String catatan, long total, OrderStatus status) {
+         for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).orderId().equals(orderId)) {
+               rows.set(i, new HistoryRow(orderId, nomor, itemsDetail, catatan, total, status));
+               fireTableRowsUpdated(i, i);
+               return;
+            }
+         }
+         rows.add(new HistoryRow(orderId, nomor, itemsDetail, catatan, total, status));
+         fireTableRowsInserted(rows.size() - 1, rows.size() - 1);
+      }
+
+      void updateStatus(String orderId, OrderStatus newStatus) {
+         for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).orderId().equals(orderId)) {
+               HistoryRow old = rows.get(i);
+               rows.set(i, new HistoryRow(old.orderId(), old.nomorAntrean(),
+                     old.itemsDetail(), old.catatan(), old.total(), newStatus));
+               fireTableRowsUpdated(i, i);
+               return;
+            }
+         }
+      }
+
+      List<HistoryRow> snapshot() {
+         return new ArrayList<>(rows);
+      }
+   }
+
+   // ========== Listener ==========
 
    private record MenuInfo(String nama, long harga) {
    }
@@ -308,18 +461,18 @@ public class CustomerUI {
 
       @Override
       public void onOrderCreated(String orderId, int nomor, String ident,
-            String itemsSummary, String catatan, long total) {
+            String itemsSummary, String itemsDetail,
+            String catatan, long total) {
          SwingUtilities.invokeLater(() -> {
             currentOrderId = orderId;
             currentNomorAntrean = nomor;
-            currentItemsSummary = itemsSummary;
+            currentItemsDetail = itemsDetail;
             currentCatatan = catatan;
             currentTotal = total;
             currentStatus = OrderStatus.MENUNGGU_BAYAR;
 
-            cartModel.clear();
-            catatanField.setText("");
-            refreshTotal();
+            historyModel.addOrUpdate(orderId, nomor, itemsDetail, catatan, total,
+                  OrderStatus.MENUNGGU_BAYAR);
             applyStatusVisual();
 
             JOptionPane.showMessageDialog(frame,
@@ -331,16 +484,16 @@ public class CustomerUI {
 
       @Override
       public void onOrderStatusUpdated(String orderId, String newStatus) {
+         OrderStatus s = OrderStatus.fromString(newStatus);
+         if (s == null)
+            return;
          SwingUtilities.invokeLater(() -> {
-            if (currentOrderId == null || !currentOrderId.equals(orderId))
-               return;
-            OrderStatus s = OrderStatus.fromString(newStatus);
-            if (s == null)
-               return;
-            currentStatus = s;
-            applyStatusVisual();
-            if (s == OrderStatus.SIAP_DIAMBIL) {
-               Toolkit.getDefaultToolkit().beep();
+            historyModel.updateStatus(orderId, s);
+            if (orderId.equals(currentOrderId)) {
+               currentStatus = s;
+               applyStatusVisual();
+               if (s == OrderStatus.SIAP_DIAMBIL)
+                  Toolkit.getDefaultToolkit().beep();
             }
          });
       }

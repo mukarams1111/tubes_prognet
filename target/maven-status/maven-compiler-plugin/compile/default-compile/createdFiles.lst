@@ -1,5 +1,6 @@
 kantinqueue\client\CashierUI$CashierListener.class
 kantinqueue\common\MenuItemData.class
+kantinqueue\client\ui\KitchenOrderCard$1.class
 kantinqueue\client\ui\OrderTableModel.class
 kantinqueue\client\ui\StockPanel.class
 kantinqueue\common\MenuItem.class
@@ -7,6 +8,7 @@ kantinqueue\client\CustomerUI$CustomerListener.class
 kantinqueue\common\OrderStatus.class
 kantinqueue\client\ui\CartTableModel$CartItem.class
 kantinqueue\common\Protocol.class
+kantinqueue\client\CustomerUI$OrderHistoryTableModel$HistoryRow.class
 kantinqueue\common\Order.class
 kantinqueue\common\ItemCodec.class
 kantinqueue\server\OrderManager.class
@@ -14,6 +16,7 @@ kantinqueue\client\CustomerUI$2.class
 kantinqueue\client\CustomerUI.class
 kantinqueue\client\MessageListener.class
 kantinqueue\client\ui\OrderTableModel$OrderRow.class
+kantinqueue\common\ItemCodec$ItemEntry.class
 kantinqueue\client\KitchenUI$KitchenListener.class
 kantinqueue\client\CustomerUI$1.class
 kantinqueue\client\KitchenUI$1.class
@@ -22,11 +25,13 @@ kantinqueue\common\Role.class
 kantinqueue\client\ui\CartTableModel.class
 kantinqueue\client\ui\MenuCardPanel.class
 kantinqueue\client\CashierUI$2.class
+kantinqueue\client\ui\KitchenOrderCard.class
 kantinqueue\client\CashierUI$1.class
 kantinqueue\client\CashierUI.class
 kantinqueue\server\ClientHandler.class
 kantinqueue\client\KitchenUI.class
 kantinqueue\common\FileTransferUtil.class
+kantinqueue\client\CustomerUI$OrderHistoryTableModel.class
 kantinqueue\server\KantinServer.class
 kantinqueue\client\CustomerUI$MenuInfo.class
 kantinqueue\client\RoleLauncherUI$LauncherMessageListener.class

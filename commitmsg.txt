@@ -1,43 +1,31 @@
-﻿feat(cashier): lengkapi CashierUI dengan tabel antrean, aksi, stok, dan ekspor CSV
+﻿fix(customer): grand total skip DIBATALKAN dan popup struk tidak lagi hilang
 
-Server:
-- Protocol: tambah ORDER_SNAPSHOT untuk kirim snapshot pesanan saat client connect
-- OrderManager: getActiveOrderSnapshot() mengembalikan order non-DIBATALKAN
-  terurut nomor antrean
-- ClientHandler: setelah MENU_DATA_END, kirim snapshot pesanan ke KASIR dan
-  DAPUR agar tidak kehilangan riwayat saat connect terlambat
+Dua perbaikan di CustomerUI.simpanStruk:
 
-Client:
-- MessageListener: tambah callback onOrderSnapshot
-- ClientConnection: dispatch ORDER_SNAPSHOT + buffer + replay di setListener
-  (memperbaiki race condition: snapshot yang tiba sebelum listener UI dipasang
-  sebelumnya hilang, menyebabkan Kasir kedua melihat tabel kosong)
-- ui/OrderTableModel: model JTable dengan warna per status, sort nomor antrean,
-  filter showCancelled, akumulasi totalLunas(), dan konversi itemsSummary
-  "M01x2,M04x1" menjadi "Nasi Goreng x2, Es Teh Manis x1" via Map menuId->nama
-- ui/StockPanel: panel JCheckBox per menu, sinkronisasi aman tanpa event loop
-  (lepas/pasang listener saat update dari broadcast)
-- CashierUI: tulis ulang penuh
-  - Tabel antrean berwarna per status, tombol Konfirmasi Lunas dan Batalkan
-    per baris (hanya aktif untuk MENUNGGU_BAYAR)
-  - Panel kelola stok checkbox terhubung ke TOGGLE_STOCK
-  - Ekspor CSV via BufferedWriter ke rekap_penjualan.csv (hanya lunas)
-  - Total lunas hari ini live di bawah tabel
-  - Filter "Tampilkan yang dibatalkan"
-  - Nama menu di kolom Items (bukan ID)
-- CustomerUI: izinkan pembeli pesan lagi kapan saja
-  - Sebelumnya tombol Kirim Pesanan disable permanen setelah DIPROSES_DAPUR
-    karena logika yang terlalu ketat
-  - Sekarang selalu aktif; validasi keranjang kosong di kirimPesanan()
+1. Grand total struk
+   - Sebelumnya: grandTotal += row.total() untuk semua pesanan, termasuk
+     DIBATALKAN, menghasilkan total yang terlalu besar.
+   - Sekarang: pesanan DIBATALKAN diakumulasi terpisah ke cancelledTotal,
+     ditampilkan di struk dengan penanda "(DIBATALKAN)" dan baris
+     "Dibatalkan: Rp X (tidak dihitung)" di ringkasan.
+   - Pesanan MENUNGGU_BAYAR tetap masuk grand total (pesanan tetap akan
+     dibayar, hanya belum dikonfirmasi kasir).
 
-Skrip uji:
-- scripts/test-export-csv.ps1 untuk verifikasi isi file CSV
+2. Popup "Struk disimpan" hilang
+   - Sebelumnya: catch (IOException) tidak menangkap NullPointerException
+     atau RuntimeException lain. Jika itemsDetail null atau data riwayat
+     korup, method crash diam-diam: popup sukses tidak muncul, popup error
+     juga tidak muncul, hanya stack trace di konsol yang tidak terlihat.
+   - Sekarang: catch (Exception) menangkap semua jenis exception,
+     ex.printStackTrace() untuk diagnosa, dan popup error menampilkan
+     tipe exception + message.
+   - Popup sukses dipindah ke luar blok try-catch agar hanya muncul jika
+     seluruh penulisan file berhasil tanpa exception.
+   - Tambah guard null untuk row, orderId, itemsDetail, catatan via helper
+     safe(String).
 
-Verifikasi end-to-end:
-- 31 unit test lulus
-- Pesanan Pembeli muncul di Kasir dan Dapur
-- Konfirmasi Lunas mengubah status ke DIPROSES_DAPUR di semua UI
-- Kasir baru connect langsung menerima snapshot pesanan aktif
-- Toggle stok dari Kasir sinkron ke semua Pembeli
-- Ekspor CSV menghasilkan file valid dengan header + baris lunas
-- Pembeli bisa pesan lagi setelah pesanan sebelumnya lunas
+Verifikasi:
+- Struk dengan ORD-1 SIAP_DIAMBIL (Rp40000) + ORD-2 DIBATALKAN (Rp6000)
+  menghasilkan GRAND TOTAL Rp40000 + baris "Dibatalkan: Rp6000"
+- Popup sukses muncul setiap klik Simpan Struk saat penulisan berhasil
+- Jika ada error, popup error menampilkan tipe exception yang jelas

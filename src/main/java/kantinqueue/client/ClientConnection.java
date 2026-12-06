@@ -85,7 +85,7 @@ public class ClientConnection implements AutoCloseable {
       for (String[] s : orderSnap) {
          try {
             l.onOrderSnapshot(s[0], Integer.parseInt(s[1]), s[2],
-                  s[3], s[4], Long.parseLong(s[5]), s[6]);
+                  s[3], s[4], s[5], Long.parseLong(s[6]), s[7]);
          } catch (NumberFormatException ignored) {
          }
       }
@@ -161,23 +161,23 @@ public class ClientConnection implements AutoCloseable {
                l.onMenuDataEnd();
          }
          case Protocol.ORDER_CREATED -> {
-            if (p.length >= 7) {
+            if (p.length >= 8) {
                MessageListener l = listener;
                if (l != null)
                   l.onOrderCreated(p[1], Integer.parseInt(p[2]), p[3],
-                        p[4], p[5], Long.parseLong(p[6]));
+                        p[4], p[5], p[6], Long.parseLong(p[7]));
             }
          }
          case Protocol.ORDER_SNAPSHOT -> {
-            if (p.length >= 8) {
-               String[] snap = { p[1], p[2], p[3], p[4], p[5], p[6], p[7] };
+            if (p.length >= 9) {
+               String[] snap = { p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8] };
                synchronized (menuLock) {
                   snapshotBuffer.add(snap);
                }
                MessageListener l = listener;
                if (l != null) {
                   l.onOrderSnapshot(p[1], Integer.parseInt(p[2]), p[3],
-                        p[4], p[5], Long.parseLong(p[6]), p[7]);
+                        p[4], p[5], p[6], Long.parseLong(p[7]), p[8]);
                }
             }
          }
