@@ -22,12 +22,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class OrderManager {
 
    private final ConcurrentHashMap<String, MenuItem> menu = new ConcurrentHashMap<>();
+   // Urutan tampilan menu di client (deterministik M01..M06)
+   private final java.util.List<String> menuOrder = new java.util.concurrent.CopyOnWriteArrayList<>();
+
    private final ConcurrentHashMap<String, Order> orders = new ConcurrentHashMap<>();
    private final AtomicInteger antreanCounter = new AtomicInteger(0);
    private final AtomicInteger orderIdCounter = new AtomicInteger(0);
 
    public OrderManager() {
-      // 6 menu hardcoded (nama gambar akan di-fallback oleh ClientHandler)
       addMenu(new MenuItem("M01", "Nasi Goreng", 15000, "nasi_goreng.png", true));
       addMenu(new MenuItem("M02", "Mie Ayam", 14000, "mie_ayam.png", true));
       addMenu(new MenuItem("M03", "Ayam Geprek", 16000, "ayam_geprek.png", true));
@@ -36,13 +38,22 @@ public class OrderManager {
       addMenu(new MenuItem("M06", "Air Mineral", 3000, "air_mineral.png", true));
    }
 
-   public void addMenu(MenuItem item) {
+   public synchronized void addMenu(MenuItem item) {
+      if (!menu.containsKey(item.getId())) {
+         menuOrder.add(item.getId());
+      }
       menu.put(item.getId(), item);
    }
 
-   /** Snapshot menu (urutan deterministik via LinkedHashMap). */
+   /** Snapshot menu sesuai urutan menuOrder (M01..M06). */
    public Collection<MenuItem> getMenuSnapshot() {
-      return new ArrayList<>(new LinkedHashMap<>(menu).values());
+      List<MenuItem> snapshot = new ArrayList<>(menuOrder.size());
+      for (String id : menuOrder) {
+         MenuItem mi = menu.get(id);
+         if (mi != null)
+            snapshot.add(mi);
+      }
+      return snapshot;
    }
 
    public MenuItem getMenu(String id) {

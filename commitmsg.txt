@@ -1,22 +1,29 @@
-﻿feat(server): implementasi server TCP multithreaded dengan routing lengkap
+﻿feat(client): tambah ClientConnection, RoleLauncherUI, dan stub tiga peran
 
-Komponen server:
-- KantinServer: ServerSocket port 5555, loop accept(), Thread-per-Client
-- ClientHandler: Runnable dengan readUTF dispatch, synchronized(dos), transfer MENU_DATA biner
-- SessionManager: ConcurrentHashMap client aktif per Role dengan defensive copy
-- OrderManager: penyimpanan pesanan thread-safe, total dihitung ulang di server,
-  validasi state machine via OrderStatus, nomor antrean dari AtomicInteger
-- ServerLogger: BufferedWriter append ke server_log.txt + konsol, thread-safe
+Protokol (best architecture):
+- Tambah MENU_DATA_END di Protocol sebagai penanda akhir pengiriman menu
+- ClientHandler kirim MENU_DATA_END setelah semua MENU_DATA
+- OrderManager simpan menuOrder list agar urutan M01..M06 deterministik
 
-Alur protokol yang sudah diverifikasi end-to-end:
-- REGISTER -> 6x MENU_DATA (header teks + payload biner) 
-- CREATE_ORDER -> ORDER_CREATED dengan selective routing ke Kasir dan Pembeli pemilik
-- Fallback gambar: byte kosong jika file menu_images tidak ada
+Client baru:
+- MessageListener: interface callback untuk semua pesan server
+- ClientConnection: Socket + DataInputStream/DataOutputStream, listener thread daemon,
+  send() thread-safe via synchronized(dos), setListener() untuk mengganti callback
+  ketika UI peran aktif
+- RoleLauncherUI: Swing launcher input IP/port/role/identifier, koneksi di background,
+  buka UI sesuai peran setelah terhubung
+- CustomerUI, CashierUI, KitchenUI: stub minimal yang membuktikan konektivitas
+  end-to-end. Konten penuh (katalog bergambar, keranjang, tabel antrean) menyusul
+  di Iterasi 4-6
 
-Pengujian:
-- 31 unit test lulus (16 common + 15 server)
-- Verifikasi manual via TcpClient PowerShell: dua koneksi berurutan, disconnect bersih
-- scripts/test-client.ps1 untuk uji end-to-end handshake + pesanan
-- scripts/test-cashier.ps1 untuk uji VERIFY_PAYMENT (dijalankan pada iterasi berikutnya)
+Perbaikan pendukung:
+- scripts/test-client.ps1 kembali ke pola loop MENU_DATA_END (tanpa parameter MenuCount)
+- scripts/test-cashier.ps1 baru untuk uji VERIFY_PAYMENT dan CANCEL_ORDER
+- CustomerUI: perbaiki pesan sambutan (sebelumnya tercopy dari KitchenUI)
 
-Catatan: penanda MENU_DATA_END dan urutan menu deterministik akan ditambahkan di Iterasi 3.
+Verifikasi end-to-end:
+- 31 unit test lulus
+- GUI ketiga peran terbuka dan menerima broadcast ORDER_CREATED dan ORDER_STATUS_UPDATED
+- scripts/test-client.ps1 menerima MENU_DATA_END dan berhasil membuat pesanan ORD-1
+- scripts/test-cashier.ps1 berhasil VERIFY_PAYMENT ORD-1 -> DIPROSES_DAPUR
+- Broadcast DIPROSES_DAPUR terlihat di jendela Kasir dan Dapur

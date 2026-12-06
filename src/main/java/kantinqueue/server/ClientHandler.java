@@ -117,7 +117,6 @@ public class ClientHandler implements Runnable {
    }
 
    // ========== Handlers ==========
-
    private void handleRegister(String[] p) throws IOException {
       if (p.length < 3) {
          log.warn("[conn#" + connectionId + "] REGISTER tidak lengkap");
@@ -139,6 +138,8 @@ public class ClientHandler implements Runnable {
       for (MenuItem item : orders.getMenuSnapshot()) {
          sendMenuData(item);
       }
+      // Penanda akhir menu — client tidak perlu hardcode jumlah menu
+      sendText(Protocol.MENU_DATA_END);
    }
 
    private void handleCreateOrder(String[] p) {

@@ -3,7 +3,6 @@ param(
     [int]$Port = 5555,
     [string]$Role = "PEMBELI",
     [string]$Identifier = "Meja-05",
-    [int]$MenuCount = 6,
     [int]$TimeoutMs = 5000
 )
 
@@ -45,23 +44,29 @@ Write-Host "[*] Terhubung ke $Host_`:$Port"
 Write-UTF $stream "REGISTER|$Role|$Identifier"
 Write-Host "[>] REGISTER|$Role|$Identifier"
 
-# Baca tepat $MenuCount MENU_DATA
-for ($i = 0; $i -lt $MenuCount; $i++) {
+$menuCount = 0
+while ($true) {
     $header = Read-UTF $stream
     Write-Host "[<] $header"
-    $imgLen = Read-Int32 $stream
-    if ($imgLen -gt 0) {
-        $img = New-Object byte[] $imgLen
-        $read = 0
-        while ($read -lt $imgLen) {
-            $n = $stream.Read($img, $read, $imgLen - $read)
-            if ($n -le 0) { throw "EOF saat baca gambar" }
-            $read += $n
-        }
+    if ($header -eq "MENU_DATA_END") {
+        Write-Host "[*] Menu selesai. Total: $menuCount item."
+        break
     }
-    Write-Host "     -> payload gambar: $imgLen bytes"
+    if ($header.StartsWith("MENU_DATA|")) {
+        $imgLen = Read-Int32 $stream
+        if ($imgLen -gt 0) {
+            $img = New-Object byte[] $imgLen
+            $read = 0
+            while ($read -lt $imgLen) {
+                $n = $stream.Read($img, $read, $imgLen - $read)
+                if ($n -le 0) { throw "EOF saat baca gambar" }
+                $read += $n
+            }
+        }
+        Write-Host "     -> payload gambar: $imgLen bytes"
+        $menuCount++
+    }
 }
-Write-Host "[*] Total menu diterima: $MenuCount"
 
 if ($Role -eq "PEMBELI") {
     Write-Host ""
