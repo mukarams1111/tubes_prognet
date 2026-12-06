@@ -150,10 +150,11 @@ public class ClientHandler implements Runnable {
                   String.valueOf(o.getNomorAntrean()),
                   o.getIdentifier(),
                   o.getItemsSummary(),
-                  buildItemsDetail(o), // field baru
+                  buildItemsDetail(o),
                   o.getCatatan(),
                   String.valueOf(o.getTotalHarga()),
-                  o.getStatus().name());
+                  o.getStatus().name(),
+                  String.valueOf(o.getWaktuPesan().toEpochMilli())); // ← field baru
             sendText(snap);
             count++;
          }
@@ -302,12 +303,9 @@ public class ClientHandler implements Runnable {
       String msg = Protocol.build(Protocol.ORDER_STATUS_UPDATED, orderId, status.name());
       Order order = orders.getOrder(orderId);
 
-      // Kasir selalu terima update status
       for (ClientHandler c : sessions.getByRole(Role.KASIR))
          c.sendText(msg);
 
-      // Dapur: jika baru masuk DIPROSES_DAPUR, kirim snapshot lengkap
-      // supaya kartu bisa dibuat. Untuk status lain, cukup status update.
       if (order != null) {
          for (ClientHandler c : sessions.getByRole(Role.DAPUR)) {
             if (status == OrderStatus.DIPROSES_DAPUR) {
@@ -319,7 +317,8 @@ public class ClientHandler implements Runnable {
                      buildItemsDetail(order),
                      order.getCatatan(),
                      String.valueOf(order.getTotalHarga()),
-                     order.getStatus().name());
+                     order.getStatus().name(),
+                     String.valueOf(order.getWaktuPesan().toEpochMilli())); // ← field baru
                c.sendText(snap);
             } else {
                c.sendText(msg);
@@ -327,12 +326,10 @@ public class ClientHandler implements Runnable {
          }
       }
 
-      // Pembeli pemilik: cukup status update
       if (order != null) {
          for (ClientHandler c : sessions.getByRole(Role.PEMBELI)) {
-            if (order.getIdentifier().equals(c.getIdentifier())) {
+            if (order.getIdentifier().equals(c.getIdentifier()))
                c.sendText(msg);
-            }
          }
       }
    }

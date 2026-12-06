@@ -115,15 +115,21 @@ public class KitchenUI {
       @Override
       public void onOrderSnapshot(String orderId, int nomor, String ident,
             String itemsSummary, String itemsDetail,
-            String catatan, long total, String status) {
+            String catatan, long total, String status,
+            long waktuPesanEpochMs) {
          OrderStatus s = OrderStatus.fromString(status);
          if (s == null)
             return;
-         // Tampilkan hanya yang relevan ke dapur
          if (s != OrderStatus.DIPROSES_DAPUR && s != OrderStatus.SEDANG_DIMASAK)
             return;
+
+         // Gunakan waktuPesan dari server jika ada, fallback ke now
+         Instant waktu = waktuPesanEpochMs > 0
+               ? Instant.ofEpochMilli(waktuPesanEpochMs)
+               : Instant.now();
+
          SwingUtilities.invokeLater(() -> addOrUpdateCard(
-               orderId, nomor, ident, itemsDetail, catatan, Instant.now(), s));
+               orderId, nomor, ident, itemsDetail, catatan, waktu, s));
       }
 
       @Override

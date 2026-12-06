@@ -106,11 +106,23 @@ public final class ItemCodec {
       return result;
    }
 
+   /**
+    * Sanitasi catatan user agar tidak merusak framing di level mana pun:
+    *  - ':' dan ',' adalah separator di itemsEncoded
+    *  - '|' adalah delimiter protokol
+    *  - '~' adalah separator itemsDetail
+    *  - '\r' dan '\n' merusak baris log/struk
+    *
+    * Semua diganti karakter pengganti yang aman agar makna catatan tetap
+    * terbaca semirip mungkin.
+    */
    private static String sanitizeNote(String s) {
       return s.replace(":", ";")
             .replace(",", ";")
             .replace("|", "/")
             .replace("~", "-")
+            .replace("\r", " ")
+            .replace("\n", " ")
             .trim();
    }
 }

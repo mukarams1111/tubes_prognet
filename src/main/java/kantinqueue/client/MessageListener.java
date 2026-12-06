@@ -19,7 +19,8 @@ public interface MessageListener {
       */
       default void onOrderSnapshot(String orderId, int nomorAntrean, String identifier,
                   String itemsSummary, String itemsDetail,
-                  String catatan, long total, String status) {
+                  String catatan, long total, String status,
+                  long waktuPesanEpochMs) {
       }
 
       /** Semua menu selesai dikirim server. UI bisa menampilkan tombol aksi. */

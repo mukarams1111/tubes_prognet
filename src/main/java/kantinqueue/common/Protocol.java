@@ -61,7 +61,44 @@ public final class Protocol {
 
    /** Pecah header menjadi array field. Field pertama = command. */
    public static String[] split(String header) {
-      // -1 agar trailing empty field tetap dihitung
+      if (header == null)
+         return new String[0];
       return header.split("\\|", -1);
+   }
+
+   /**
+   * Parse long aman; return defaultValue jika string null, kosong, atau bukan angka.
+   * Dipakai client untuk dispatch agar header korup tidak melempar exception
+   * yang menjatuhkan listener thread.
+   */
+   public static long parseLongSafe(String s, long defaultValue) {
+      if (s == null || s.isBlank())
+         return defaultValue;
+      try {
+         return Long.parseLong(s.trim());
+      } catch (NumberFormatException e) {
+         return defaultValue;
+      }
+   }
+
+   public static int parseIntSafe(String s, int defaultValue) {
+      if (s == null || s.isBlank())
+         return defaultValue;
+      try {
+         return Integer.parseInt(s.trim());
+      } catch (NumberFormatException e) {
+         return defaultValue;
+      }
+   }
+
+   public static boolean parseBooleanSafe(String s, boolean defaultValue) {
+      if (s == null)
+         return defaultValue;
+      String t = s.trim().toLowerCase();
+      if (t.equals("true"))
+         return true;
+      if (t.equals("false"))
+         return false;
+      return defaultValue;
    }
 }

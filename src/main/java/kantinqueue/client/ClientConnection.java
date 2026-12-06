@@ -84,9 +84,15 @@ public class ClientConnection implements AutoCloseable {
       // Replay snapshot order (untuk Kasir & Dapur)
       for (String[] s : orderSnap) {
          try {
-            l.onOrderSnapshot(s[0], Integer.parseInt(s[1]), s[2],
-                  s[3], s[4], s[5], Long.parseLong(s[6]), s[7]);
-         } catch (NumberFormatException ignored) {
+            l.onOrderSnapshot(
+                  s[0],
+                  Protocol.parseIntSafe(s[1], 0),
+                  s[2], s[3], s[4], s[5],
+                  Protocol.parseLongSafe(s[6], 0L),
+                  s[7],
+                  Protocol.parseLongSafe(s[8], 0L));
+         } catch (Exception ignored) {
+            // Snapshot korup di-skip, listener tetap berjalan
          }
       }
    }
@@ -121,15 +127,28 @@ public class ClientConnection implements AutoCloseable {
    private void listenLoop() {
       try {
          while (!closed && !socket.isClosed()) {
-            String header = dis.readUTF();
-            dispatch(header);
+            String header;
+            try {
+               header = dis.readUTF();
+            } catch (EOFException | SocketException e) {
+               if (!closed)
+                  closeAndNotify("Koneksi ditutup server");
+               return;
+            } catch (IOException e) {
+               if (!closed)
+                  closeAndNotify("IOException: " + e.getMessage());
+               return;
+            }
+
+            try {
+               dispatch(header);
+            } catch (Exception e) {
+               // Satu pesan rusak tidak boleh menjatuhkan listener
+               System.err.println("[client-listener] Gagal dispatch header: " + header);
+               e.printStackTrace();
+               // Lanjut baca pesan berikutnya
+            }
          }
-      } catch (EOFException | SocketException e) {
-         if (!closed)
-            closeAndNotify("Koneksi ditutup server");
-      } catch (IOException e) {
-         if (!closed)
-            closeAndNotify("IOException: " + e.getMessage());
       } finally {
          closeQuietly();
       }
@@ -137,12 +156,15 @@ public class ClientConnection implements AutoCloseable {
 
    private void dispatch(String header) throws IOException {
       String[] p = Protocol.split(header);
+      if (p.length == 0)
+         return;
+
       switch (p[0]) {
          case Protocol.MENU_DATA -> {
             if (p.length >= 5) {
                byte[] img = FileTransferUtil.readPayload(dis, MAX_IMG_BYTES);
-               long harga = Long.parseLong(p[3]);
-               boolean tersedia = Boolean.parseBoolean(p[4]);
+               long harga = Protocol.parseLongSafe(p[3], 0L);
+               boolean tersedia = Protocol.parseBooleanSafe(p[4], false);
                MenuItemData data = new MenuItemData(p[1], p[2], harga, tersedia, img);
                synchronized (menuLock) {
                   menuBuffer.add(data);
@@ -150,6 +172,13 @@ public class ClientConnection implements AutoCloseable {
                MessageListener l = listener;
                if (l != null)
                   l.onMenuData(p[1], p[2], harga, tersedia, img);
+            } else {
+               // tetap baca payload jika ada untuk hindari stream desync
+               try {
+                  FileTransferUtil.readPayload(dis, MAX_IMG_BYTES);
+               } catch (IOException ignored) {
+               }
+               onUnknown(header);
             }
          }
          case Protocol.MENU_DATA_END -> {
@@ -164,43 +193,56 @@ public class ClientConnection implements AutoCloseable {
             if (p.length >= 8) {
                MessageListener l = listener;
                if (l != null)
-                  l.onOrderCreated(p[1], Integer.parseInt(p[2]), p[3],
-                        p[4], p[5], p[6], Long.parseLong(p[7]));
-            }
+                  l.onOrderCreated(
+                        p[1],
+                        Protocol.parseIntSafe(p[2], 0),
+                        p[3], p[4], p[5], p[6],
+                        Protocol.parseLongSafe(p[7], 0L));
+            } else
+               onUnknown(header);
          }
          case Protocol.ORDER_SNAPSHOT -> {
-            if (p.length >= 9) {
-               String[] snap = { p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8] };
+            if (p.length >= 10) {
+               String[] snap = { p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9] };
                synchronized (menuLock) {
                   snapshotBuffer.add(snap);
                }
                MessageListener l = listener;
-               if (l != null) {
-                  l.onOrderSnapshot(p[1], Integer.parseInt(p[2]), p[3],
-                        p[4], p[5], p[6], Long.parseLong(p[7]), p[8]);
-               }
-            }
+               if (l != null)
+                  l.onOrderSnapshot(
+                        p[1],
+                        Protocol.parseIntSafe(p[2], 0),
+                        p[3], p[4], p[5], p[6],
+                        Protocol.parseLongSafe(p[7], 0L),
+                        p[8],
+                        Protocol.parseLongSafe(p[9], 0L));
+            } else
+               onUnknown(header);
          }
          case Protocol.ORDER_STATUS_UPDATED -> {
             if (p.length >= 3) {
                MessageListener l = listener;
                if (l != null)
                   l.onOrderStatusUpdated(p[1], p[2]);
-            }
+            } else
+               onUnknown(header);
          }
          case Protocol.STOCK_UPDATED -> {
             if (p.length >= 3) {
                MessageListener l = listener;
                if (l != null)
-                  l.onStockUpdated(p[1], Boolean.parseBoolean(p[2]));
-            }
+                  l.onStockUpdated(p[1], Protocol.parseBooleanSafe(p[2], false));
+            } else
+               onUnknown(header);
          }
-         default -> {
-            MessageListener l = listener;
-            if (l != null)
-               l.onUnknownMessage(header);
-         }
+         default -> onUnknown(header);
       }
+   }
+
+   private void onUnknown(String header) {
+      MessageListener l = listener;
+      if (l != null)
+         l.onUnknownMessage(header);
    }
 
    private void closeAndNotify(String reason) {

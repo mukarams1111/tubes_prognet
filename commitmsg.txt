@@ -1,31 +1,18 @@
-﻿fix(customer): grand total skip DIBATALKAN dan popup struk tidak lagi hilang
+﻿fix(client): listener thread tidak boleh mati karena exception di dispatch
 
-Dua perbaikan di CustomerUI.simpanStruk:
+Masalah: ClientConnection.listenLoop hanya menangkap IOException.
+RuntimeException dari dispatch() atau dari callback listener (NPE, dsb.)
+menjatuhkan listener thread, sehingga semua pesan server berikutnya tidak
+diproses. Gejala: UI Pembeli stuck di "Mengirim Pesanan" meskipun server
+sudah membuat pesanan dan mengirim ORDER_CREATED + status updates.
 
-1. Grand total struk
-   - Sebelumnya: grandTotal += row.total() untuk semua pesanan, termasuk
-     DIBATALKAN, menghasilkan total yang terlalu besar.
-   - Sekarang: pesanan DIBATALKAN diakumulasi terpisah ke cancelledTotal,
-     ditampilkan di struk dengan penanda "(DIBATALKAN)" dan baris
-     "Dibatalkan: Rp X (tidak dihitung)" di ringkasan.
-   - Pesanan MENUNGGU_BAYAR tetap masuk grand total (pesanan tetap akan
-     dibayar, hanya belum dikonfirmasi kasir).
-
-2. Popup "Struk disimpan" hilang
-   - Sebelumnya: catch (IOException) tidak menangkap NullPointerException
-     atau RuntimeException lain. Jika itemsDetail null atau data riwayat
-     korup, method crash diam-diam: popup sukses tidak muncul, popup error
-     juga tidak muncul, hanya stack trace di konsol yang tidak terlihat.
-   - Sekarang: catch (Exception) menangkap semua jenis exception,
-     ex.printStackTrace() untuk diagnosa, dan popup error menampilkan
-     tipe exception + message.
-   - Popup sukses dipindah ke luar blok try-catch agar hanya muncul jika
-     seluruh penulisan file berhasil tanpa exception.
-   - Tambah guard null untuk row, orderId, itemsDetail, catatan via helper
-     safe(String).
-
-Verifikasi:
-- Struk dengan ORD-1 SIAP_DIAMBIL (Rp40000) + ORD-2 DIBATALKAN (Rp6000)
-  menghasilkan GRAND TOTAL Rp40000 + baris "Dibatalkan: Rp6000"
-- Popup sukses muncul setiap klik Simpan Struk saat penulisan berhasil
-- Jika ada error, popup error menampilkan tipe exception yang jelas
+Perbaikan:
+- ClientConnection.listenLoop: pisahkan readUTF dan dispatch ke try-catch
+  terpisah. Semua Exception dari dispatch ditangkap, dicetak ke stderr,
+  dan loop lanjut baca pesan berikutnya.
+- CustomerUI.onOrderCreated: guard null untuk itemsDetail & catatan,
+  update state UI dalam try-catch terpisah dari dialog agar dialog error
+  tidak menggagalkan update UI.
+- CustomerUI.applyStatusVisual: guard null untuk currentItemsDetail &
+  currentCatatan.
+- Protocol.split: guard null -> return empty array.

@@ -256,15 +256,16 @@ public class CashierUI {
       }
 
       @Override
-      public void onOrderSnapshot(String orderId, int nomorAntrean, String ident,
+      public void onOrderSnapshot(String orderId, int nomor, String ident,
             String itemsSummary, String itemsDetail,
-            String catatan, long total, String status) {
+            String catatan, long total, String status,
+            long waktuPesanEpochMs) {
          OrderStatus s = OrderStatus.fromString(status);
          if (s == null)
             s = OrderStatus.MENUNGGU_BAYAR;
          final OrderStatus fs = s;
          SwingUtilities.invokeLater(() -> {
-            orderModel.addOrUpdate(orderId, nomorAntrean, ident, itemsSummary,
+            orderModel.addOrUpdate(orderId, nomor, ident, itemsSummary,
                   itemsDetail, catatan, total, fs);
             refreshTotalLabel();
          });

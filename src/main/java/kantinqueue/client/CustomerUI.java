@@ -332,6 +332,13 @@ public class CustomerUI {
          return;
       }
 
+      String detail = currentItemsDetail == null ? "" : currentItemsDetail;
+      String cat = currentCatatan == null ? "" : currentCatatan;
+      statusDetail.setText("<html>Order " + currentOrderId + " | "
+            + detail.replace("~", ", ")
+            + (cat.isEmpty() ? "" : " | catatan: " + cat)
+            + "</html>");
+
       String human;
       Color bg;
       switch (currentStatus) {
@@ -463,23 +470,43 @@ public class CustomerUI {
       public void onOrderCreated(String orderId, int nomor, String ident,
             String itemsSummary, String itemsDetail,
             String catatan, long total) {
+         final String safeDetail = itemsDetail == null ? "" : itemsDetail;
+         final String safeCatatan = catatan == null ? "" : catatan;
+
          SwingUtilities.invokeLater(() -> {
-            currentOrderId = orderId;
-            currentNomorAntrean = nomor;
-            currentItemsDetail = itemsDetail;
-            currentCatatan = catatan;
-            currentTotal = total;
-            currentStatus = OrderStatus.MENUNGGU_BAYAR;
+            try {
+               currentOrderId = orderId;
+               currentNomorAntrean = nomor;
+               currentItemsDetail = safeDetail;
+               currentCatatan = safeCatatan;
+               currentTotal = total;
+               currentStatus = OrderStatus.MENUNGGU_BAYAR;
 
-            historyModel.addOrUpdate(orderId, nomor, itemsDetail, catatan, total,
-                  OrderStatus.MENUNGGU_BAYAR);
-            applyStatusVisual();
+               historyModel.addOrUpdate(orderId, nomor, safeDetail, safeCatatan,
+                     total, OrderStatus.MENUNGGU_BAYAR);
+               applyStatusVisual();
+            } catch (Exception e) {
+               System.err.println("[customer] Gagal proses ORDER_CREATED: " + e.getMessage());
+               e.printStackTrace();
+            }
 
-            JOptionPane.showMessageDialog(frame,
-                  "Pesanan dibuat.\nNomor antrean Anda: #" + nomor
-                        + "\nSilakan bayar di kasir.",
-                  "Pesanan Terkirim", JOptionPane.INFORMATION_MESSAGE);
+            // Dialog di luar blok utama agar tidak menggagalkan update UI jika dialog error
+            try {
+               JOptionPane.showMessageDialog(frame,
+                     "Pesanan dibuat.\nNomor antrean Anda: #" + nomor
+                           + "\nSilakan bayar di kasir.",
+                     "Pesanan Terkirim", JOptionPane.INFORMATION_MESSAGE);
+            } catch (Exception ignored) {
+            }
          });
+      }
+
+      @Override
+      public void onOrderSnapshot(String orderId, int nomor, String ident,
+            String itemsSummary, String itemsDetail,
+            String catatan, long total, String status,
+            long waktuPesanEpochMs) {
+         // pembeli tidak menerima snapshot, tapi tetap implementasikan no-op
       }
 
       @Override
