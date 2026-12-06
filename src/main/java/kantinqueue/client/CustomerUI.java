@@ -279,7 +279,9 @@ public class CustomerUI {
             || currentStatus == OrderStatus.SEDANG_DIMASAK
             || currentStatus == OrderStatus.SIAP_DIAMBIL;
       simpanStrukBtn.setEnabled(bolehStruk);
-      kirimBtn.setEnabled(currentStatus == OrderStatus.DIBATALKAN);
+
+      // Pembeli boleh pesan lagi kapan saja. Keranjang kosong dicek saat klik.
+      kirimBtn.setEnabled(true);
    }
 
    // ========== Katalog & listener ==========

@@ -13,6 +13,15 @@ public interface MessageListener {
    default void onMenuData(String id, String nama, long harga, boolean tersedia, byte[] gambar) {
    }
 
+   /**
+   * Snapshot pesanan saat client baru connect sebagai Kasir/Dapur.
+   * Sama formatnya dengan onOrderCreated tapi menyertakan status aktual.
+   */
+   default void onOrderSnapshot(String orderId, int nomorAntrean, String identifier,
+         String itemsSummary, String catatan, long total,
+         String status) {
+   }
+
    /** Semua menu selesai dikirim server. UI bisa menampilkan tombol aksi. */
    default void onMenuDataEnd() {
    }

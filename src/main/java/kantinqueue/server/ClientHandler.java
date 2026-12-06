@@ -134,12 +134,29 @@ public class ClientHandler implements Runnable {
 
       log.info("[conn#" + connectionId + "] REGISTER " + role + " sebagai '" + identifier + "'");
 
-      // Kirim semua menu beserta gambarnya
+      // Kirim menu
       for (MenuItem item : orders.getMenuSnapshot()) {
          sendMenuData(item);
       }
-      // Penanda akhir menu — client tidak perlu hardcode jumlah menu
       sendText(Protocol.MENU_DATA_END);
+
+      // Kirim snapshot pesanan aktif ke Kasir dan Dapur
+      if (role == Role.KASIR || role == Role.DAPUR) {
+         int count = 0;
+         for (Order o : orders.getActiveOrderSnapshot()) {
+            String snap = Protocol.build(Protocol.ORDER_SNAPSHOT,
+                  o.getId(),
+                  String.valueOf(o.getNomorAntrean()),
+                  o.getIdentifier(),
+                  o.getItemsSummary(),
+                  o.getCatatan(),
+                  String.valueOf(o.getTotalHarga()),
+                  o.getStatus().name());
+            sendText(snap);
+            count++;
+         }
+         log.info("[conn#" + connectionId + "] Snapshot pesanan terkirim: " + count + " item");
+      }
    }
 
    private void handleCreateOrder(String[] p) {

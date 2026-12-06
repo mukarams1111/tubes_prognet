@@ -1,19 +1,43 @@
-﻿feat(customer): lengkapi CustomerUI dengan katalog bergambar, keranjang, dan status real-time
+﻿feat(cashier): lengkapi CashierUI dengan tabel antrean, aksi, stok, dan ekspor CSV
 
-- MenuItemData: DTO immutable untuk buffer menu di client
-- ClientConnection: buffer menu + replay di setListener (atasi race listener)
-- ui/MenuCardPanel: kartu menu bergambar dengan qty spinner dan tombol Tambah
-- ui/CartTableModel: model JTable keranjang dengan akumulasi qty per menuId
-- CustomerUI: tulis ulang penuh
-  - Katalog FlowLayout MenuCardPanel
-  - Keranjang JTable dengan hapus/kosongkan/total live
-  - Kolom catatan + tombol Kirim Pesanan (CREATE_ORDER)
-  - Panel status berubah warna per OrderStatus (kuning/biru/oranye/hijau/merah)
-  - Tombol Simpan Struk aktif setelah DIPROSES_DAPUR, tulis struk_<orderId>.txt
-  - Reaksi STOCK_UPDATED menonaktifkan kartu menu yang habis
-  - Beep saat SIAP_DIAMBIL
+Server:
+- Protocol: tambah ORDER_SNAPSHOT untuk kirim snapshot pesanan saat client connect
+- OrderManager: getActiveOrderSnapshot() mengembalikan order non-DIBATALKAN
+  terurut nomor antrean
+- ClientHandler: setelah MENU_DATA_END, kirim snapshot pesanan ke KASIR dan
+  DAPUR agar tidak kehilangan riwayat saat connect terlambat
+
+Client:
+- MessageListener: tambah callback onOrderSnapshot
+- ClientConnection: dispatch ORDER_SNAPSHOT + buffer + replay di setListener
+  (memperbaiki race condition: snapshot yang tiba sebelum listener UI dipasang
+  sebelumnya hilang, menyebabkan Kasir kedua melihat tabel kosong)
+- ui/OrderTableModel: model JTable dengan warna per status, sort nomor antrean,
+  filter showCancelled, akumulasi totalLunas(), dan konversi itemsSummary
+  "M01x2,M04x1" menjadi "Nasi Goreng x2, Es Teh Manis x1" via Map menuId->nama
+- ui/StockPanel: panel JCheckBox per menu, sinkronisasi aman tanpa event loop
+  (lepas/pasang listener saat update dari broadcast)
+- CashierUI: tulis ulang penuh
+  - Tabel antrean berwarna per status, tombol Konfirmasi Lunas dan Batalkan
+    per baris (hanya aktif untuk MENUNGGU_BAYAR)
+  - Panel kelola stok checkbox terhubung ke TOGGLE_STOCK
+  - Ekspor CSV via BufferedWriter ke rekap_penjualan.csv (hanya lunas)
+  - Total lunas hari ini live di bawah tabel
+  - Filter "Tampilkan yang dibatalkan"
+  - Nama menu di kolom Items (bukan ID)
+- CustomerUI: izinkan pembeli pesan lagi kapan saja
+  - Sebelumnya tombol Kirim Pesanan disable permanen setelah DIPROSES_DAPUR
+    karena logika yang terlalu ketat
+  - Sekarang selalu aktif; validasi keranjang kosong di kirimPesanan()
 
 Skrip uji:
-- scripts/test-toggle-stock.ps1: pakai [switch] -Habis untuk hindari
-  masalah parsing $false pada powershell.exe -File
-- scripts/test-kitchen.ps1: UPDATE_COOK_STATUS dengan -Action cook/ready
+- scripts/test-export-csv.ps1 untuk verifikasi isi file CSV
+
+Verifikasi end-to-end:
+- 31 unit test lulus
+- Pesanan Pembeli muncul di Kasir dan Dapur
+- Konfirmasi Lunas mengubah status ke DIPROSES_DAPUR di semua UI
+- Kasir baru connect langsung menerima snapshot pesanan aktif
+- Toggle stok dari Kasir sinkron ke semua Pembeli
+- Ekspor CSV menghasilkan file valid dengan header + baris lunas
+- Pembeli bisa pesan lagi setelah pesanan sebelumnya lunas

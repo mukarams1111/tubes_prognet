@@ -36,6 +36,9 @@ public class ClientConnection implements AutoCloseable {
 
    /** Buffer menu; dilindungi oleh menuLock. */
    private final List<MenuItemData> menuBuffer = new ArrayList<>();
+   /** Buffer snapshot order; dilindungi oleh menuLock (pakai lock yang sama). */
+   private final List<String[]> snapshotBuffer = new ArrayList<>(); // format: [orderId, nomor, ident, items, catatan, total, status]
+   private volatile boolean snapshotLoaded = false;
    private final Object menuLock = new Object();
    private volatile boolean menuLoaded = false;
 
@@ -62,17 +65,30 @@ public class ClientConnection implements AutoCloseable {
       if (l == null)
          return;
 
-      List<MenuItemData> snapshot;
-      boolean loaded;
+      List<MenuItemData> menuSnap;
+      List<String[]> orderSnap;
+      boolean menuReady;
       synchronized (menuLock) {
-         snapshot = new ArrayList<>(menuBuffer);
-         loaded = menuLoaded;
+         menuSnap = new ArrayList<>(menuBuffer);
+         orderSnap = new ArrayList<>(snapshotBuffer);
+         menuReady = menuLoaded;
       }
-      for (MenuItemData m : snapshot) {
+
+      // Replay menu
+      for (MenuItemData m : menuSnap) {
          l.onMenuData(m.id(), m.nama(), m.harga(), m.tersedia(), m.gambar());
       }
-      if (loaded)
+      if (menuReady)
          l.onMenuDataEnd();
+
+      // Replay snapshot order (untuk Kasir & Dapur)
+      for (String[] s : orderSnap) {
+         try {
+            l.onOrderSnapshot(s[0], Integer.parseInt(s[1]), s[2],
+                  s[3], s[4], Long.parseLong(s[5]), s[6]);
+         } catch (NumberFormatException ignored) {
+         }
+      }
    }
 
    public void send(String header) {
@@ -150,6 +166,19 @@ public class ClientConnection implements AutoCloseable {
                if (l != null)
                   l.onOrderCreated(p[1], Integer.parseInt(p[2]), p[3],
                         p[4], p[5], Long.parseLong(p[6]));
+            }
+         }
+         case Protocol.ORDER_SNAPSHOT -> {
+            if (p.length >= 8) {
+               String[] snap = { p[1], p[2], p[3], p[4], p[5], p[6], p[7] };
+               synchronized (menuLock) {
+                  snapshotBuffer.add(snap);
+               }
+               MessageListener l = listener;
+               if (l != null) {
+                  l.onOrderSnapshot(p[1], Integer.parseInt(p[2]), p[3],
+                        p[4], p[5], Long.parseLong(p[6]), p[7]);
+               }
             }
          }
          case Protocol.ORDER_STATUS_UPDATED -> {

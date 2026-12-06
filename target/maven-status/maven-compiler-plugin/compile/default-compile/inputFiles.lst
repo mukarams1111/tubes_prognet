@@ -6,6 +6,8 @@ C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\client\Mes
 C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\client\RoleLauncherUI.java
 C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\client\ui\CartTableModel.java
 C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\client\ui\MenuCardPanel.java
+C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\client\ui\OrderTableModel.java
+C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\client\ui\StockPanel.java
 C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\common\FileTransferUtil.java
 C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\common\ItemCodec.java
 C:\_Coding\_Tugas\Tubes_Prognet\kantinqueue\src\main\java\kantinqueue\common\MenuItem.java

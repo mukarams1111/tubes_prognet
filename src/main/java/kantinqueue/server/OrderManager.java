@@ -77,6 +77,22 @@ public class OrderManager {
    }
 
    /**
+   * Snapshot semua pesanan yang masih aktif (belum DIBATALKAN, belum SIAP_DIAMBIL).
+   * Dipakai saat Kasir/Dapur baru connect agar langsung melihat riwayat terkini.
+   */
+   public List<Order> getActiveOrderSnapshot() {
+      List<Order> result = new ArrayList<>();
+      for (Order o : orders.values()) {
+         OrderStatus s = o.getStatus();
+         if (s != OrderStatus.DIBATALKAN) {
+            result.add(o);
+         }
+      }
+      result.sort((a, b) -> Integer.compare(a.getNomorAntrean(), b.getNomorAntrean()));
+      return result;
+   }
+
+   /**
     * Buat pesanan baru dengan validasi:
     * - semua item ada di menu
     * - qty > 0
