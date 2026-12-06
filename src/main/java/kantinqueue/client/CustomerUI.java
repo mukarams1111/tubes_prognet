@@ -32,7 +32,8 @@ public class CustomerUI {
    private final ClientConnection conn;
    private final String identifier;
 
-   private final JPanel catalogPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
+   /** Panel grid 3 kolom; setiap sel berisi wrapper yang menengahkan kartu. */
+   private final JPanel catalogPanel = new JPanel(new GridLayout(0, 3, 8, 8));
    private final Map<String, MenuCardPanel> cardsById = new HashMap<>();
    private final Map<String, MenuInfo> menuInfoMap = new HashMap<>();
 
@@ -75,7 +76,9 @@ public class CustomerUI {
       top.add(title, BorderLayout.WEST);
 
       // Katalog
-      catalogPanel.setBorder(BorderFactory.createTitledBorder("Menu"));
+      catalogPanel.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createTitledBorder("Menu"),
+            new EmptyBorder(8, 8, 8, 8)));
       JScrollPane catalogScroll = new JScrollPane(catalogPanel);
       catalogScroll.setPreferredSize(new Dimension(700, 280));
 
@@ -460,7 +463,14 @@ public class CustomerUI {
             MenuCardPanel card = new MenuCardPanel(id, nama, harga, tersedia, gambar,
                   (menuId, qty) -> tambahKeKeranjang(menuId, qty));
             cardsById.put(id, card);
-            catalogPanel.add(card);
+
+            // Bungkus kartu dalam wrapper agar tidak meregang di GridLayout
+            JPanel wrapper = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+            wrapper.setOpaque(false);
+            wrapper.add(card);
+            wrapper.putClientProperty("menuId", id); // untuk referensi nanti
+
+            catalogPanel.add(wrapper);
             catalogPanel.revalidate();
             catalogPanel.repaint();
          });

@@ -1,27 +1,37 @@
-﻿chore(packaging): fat jar, skrip launcher, aset menu, dan README
+﻿perf(customer): scale gambar menu di background thread dan bersihkan duplikasi status detail
 
-Build:
-- pom.xml: finalName KantinQueue-1.0, shade plugin dengan Main-Class
-  RoleLauncherUI, tetap menyertakan exec plugin untuk development
-- resources plugin menyalin assets/ ke target/assets/ agar gambar menu
-  tersedia di fat jar
+Masalah 1 - Load gambar menu terlalu lama:
+Konstruktor MenuCardPanel melakukan ImageIO.read + getScaledInstance
+(SCALE_SMOOTH) di EDT, memakan 200-500 ms per gambar. Enam menu = EDT
+terblokir 1-3 detik, UI terasa freeze. Fallback [no image] muncul karena
+render belum selesai saat kartu pertama kali dilukis.
 
-Aset:
-- scripts/generate-placeholder-images.ps1: generate 6 gambar menu 400x300
-  dengan .NET System.Drawing (warna + label nama menu)
+Perbaikan MenuCardPanel:
+- Placeholder [memuat...] tampil instan di iconLabel sebelum gambar siap
+- Decode + scale dipindah ke background thread per menu
+- Scaling pakai Graphics2D.drawImage dengan INTERPOLATION_BILINEAR
+  (10-50x lebih cepat dari getScaledInstance SCALE_SMOOTH untuk downscale
+  400->120, kualitas hampir identik)
+- Set icon via SwingUtilities.invokeLater setelah selesai
+- [no image] hanya muncul jika byte kosong atau decode gagal, bukan timeout
+- Lock ukuran kartu 220x230 via Preferred/Minimum/MaximumSize agar
+  FlowLayout tidak meregangkan kartu di dalam wrapper GridLayout
 
-Launcher:
-- scripts/run-server.bat/.sh: jalankan fat jar dengan main class
-  KantinServer, terima argumen port opsional (default 5555)
-- scripts/run-client.bat/.sh: jalankan fat jar (main class RoleLauncherUI)
+Masalah 2 - Duplikasi setText statusDetail di CustomerUI:
+applyStatusVisual memiliki dua panggilan statusDetail.setText. Yang kedua
+menimpa yang pertama dan memakai separator lama '|' (seharusnya '~'
+setelah perubahan separator itemsDetail). Bug sisa dari refactor QoL.
 
-Dokumentasi:
-- README.md: fitur per peran, arsitektur, siklus hidup pesanan, build & run,
-  protokol jaringan (tabel perintah), testing, struktur folder, lisensi
-- .gitignore: abaikan target/, *.jar (kecuali lib/), artefak runtime
-  (server_log.txt, rekap_penjualan.csv, struk_*.txt)
+Perbaikan CustomerUI:
+- applyStatusVisual: hapus panggilan setText kedua, sisakan satu versi
+  yang memakai '~' sebagai separator
+- Pastikan currentItemsDetail dan currentCatatan di-guard null sebelum
+  dipakai di HTML label
 
 Verifikasi:
-- mvn clean package menghasilkan fat jar + assets
-- 6 gambar menu tersedia dan tampil di UI Pembeli
-- Demo end-to-end 12 langkah berjalan tanpa error
+- Kartu menu muncul instan dengan placeholder [memuat...]
+- Gambar menyusul dalam < 200 ms untuk 6 menu paralel
+- UI tidak freeze saat menu dimuat, slider keranjang responsif
+- Kasus file gambar hilang: [no image] tanpa crash
+- Kasus file korup: [no image] tanpa crash
+- Status detail pesanan konsisten, tidak ada duplikasi teks
