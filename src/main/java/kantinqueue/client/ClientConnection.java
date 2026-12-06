@@ -1,7 +1,7 @@
 package kantinqueue.client;
 
 import kantinqueue.common.FileTransferUtil;
-import kantinqueue.common.OrderStatus;
+import kantinqueue.common.MenuItemData;
 import kantinqueue.common.Protocol;
 
 import java.io.DataInputStream;
@@ -10,18 +10,17 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.net.Socket;
 import java.net.SocketException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Koneksi client ke server KantinQueue.
  *
- * Tanggung jawab:
- *  - Buka Socket + DataInputStream/DataOutputStream
- *  - Kirim REGISTER saat connect
- *  - Background listener thread untuk membaca pesan masuk
- *  - send(String) thread-safe (synchronized pada dos)
- *
- * Semua callback dari MessageListener dipanggil dari listener thread.
- * UI WAJIB membungkus update Swing di SwingUtilities.invokeLater(...).
+ * Fitur:
+ *  - Background listener thread membaca frame dari server
+ *  - Buffer MENU_DATA agar listener yang dipasang setelah connect
+ *    tetap menerima seluruh menu (replay)
+ *  - send() thread-safe via synchronized(dos)
  */
 public class ClientConnection implements AutoCloseable {
 
@@ -30,19 +29,16 @@ public class ClientConnection implements AutoCloseable {
    private final Socket socket;
    private final DataInputStream dis;
    private final DataOutputStream dos;
-   private volatile MessageListener listener;
    private final Thread listenerThread;
 
+   private volatile MessageListener listener;
    private volatile boolean closed = false;
 
-   public void setListener(MessageListener l) {
-      this.listener = l;
-   }
+   /** Buffer menu; dilindungi oleh menuLock. */
+   private final List<MenuItemData> menuBuffer = new ArrayList<>();
+   private final Object menuLock = new Object();
+   private volatile boolean menuLoaded = false;
 
-   /**
-    * Buka koneksi dan mulai listener thread.
-    * Setelah konstruktor selesai, REGISTER sudah dikirim.
-    */
    public ClientConnection(String host, int port, String role, String identifier,
          MessageListener listener) throws IOException {
       this.listener = listener;
@@ -50,16 +46,35 @@ public class ClientConnection implements AutoCloseable {
       this.dis = new DataInputStream(socket.getInputStream());
       this.dos = new DataOutputStream(socket.getOutputStream());
 
-      // Kirim handshake
       send(Protocol.build(Protocol.REGISTER, role, Protocol.sanitize(identifier)));
 
-      // Mulai listener thread
       this.listenerThread = new Thread(this::listenLoop, "client-listener");
       this.listenerThread.setDaemon(true);
       this.listenerThread.start();
    }
 
-   /** Kirim frame teks; sinkron agar tidak bersilangan dengan listener. */
+   /**
+    * Ganti listener. Buffer menu langsung di-replay ke listener baru
+    * agar tidak ada menu yang hilang karena listener dipasang terlambat.
+    */
+   public void setListener(MessageListener l) {
+      this.listener = l;
+      if (l == null)
+         return;
+
+      List<MenuItemData> snapshot;
+      boolean loaded;
+      synchronized (menuLock) {
+         snapshot = new ArrayList<>(menuBuffer);
+         loaded = menuLoaded;
+      }
+      for (MenuItemData m : snapshot) {
+         l.onMenuData(m.id(), m.nama(), m.harga(), m.tersedia(), m.gambar());
+      }
+      if (loaded)
+         l.onMenuDataEnd();
+   }
+
    public void send(String header) {
       if (closed)
          return;
@@ -73,7 +88,6 @@ public class ClientConnection implements AutoCloseable {
       }
    }
 
-   /** Frame biner untuk upload (belum dipakai di Iterasi 3, disiapkan untuk masa depan). */
    public void sendWithPayload(String header, byte[] payload) {
       if (closed)
          return;
@@ -88,7 +102,6 @@ public class ClientConnection implements AutoCloseable {
       }
    }
 
-   /** Loop listener: baca frame, dispatch ke callback. */
    private void listenLoop() {
       try {
          while (!closed && !socket.isClosed()) {
@@ -110,32 +123,54 @@ public class ClientConnection implements AutoCloseable {
       String[] p = Protocol.split(header);
       switch (p[0]) {
          case Protocol.MENU_DATA -> {
-            // MENU_DATA|<id>|<nama>|<harga>|<tersedia> + payload biner
             if (p.length >= 5) {
                byte[] img = FileTransferUtil.readPayload(dis, MAX_IMG_BYTES);
                long harga = Long.parseLong(p[3]);
                boolean tersedia = Boolean.parseBoolean(p[4]);
-               listener.onMenuData(p[1], p[2], harga, tersedia, img);
+               MenuItemData data = new MenuItemData(p[1], p[2], harga, tersedia, img);
+               synchronized (menuLock) {
+                  menuBuffer.add(data);
+               }
+               MessageListener l = listener;
+               if (l != null)
+                  l.onMenuData(p[1], p[2], harga, tersedia, img);
             }
          }
-         case Protocol.MENU_DATA_END -> listener.onMenuDataEnd();
+         case Protocol.MENU_DATA_END -> {
+            synchronized (menuLock) {
+               menuLoaded = true;
+            }
+            MessageListener l = listener;
+            if (l != null)
+               l.onMenuDataEnd();
+         }
          case Protocol.ORDER_CREATED -> {
             if (p.length >= 7) {
-               listener.onOrderCreated(p[1], Integer.parseInt(p[2]), p[3],
-                     p[4], p[5], Long.parseLong(p[6]));
+               MessageListener l = listener;
+               if (l != null)
+                  l.onOrderCreated(p[1], Integer.parseInt(p[2]), p[3],
+                        p[4], p[5], Long.parseLong(p[6]));
             }
          }
          case Protocol.ORDER_STATUS_UPDATED -> {
             if (p.length >= 3) {
-               listener.onOrderStatusUpdated(p[1], p[2]);
+               MessageListener l = listener;
+               if (l != null)
+                  l.onOrderStatusUpdated(p[1], p[2]);
             }
          }
          case Protocol.STOCK_UPDATED -> {
             if (p.length >= 3) {
-               listener.onStockUpdated(p[1], Boolean.parseBoolean(p[2]));
+               MessageListener l = listener;
+               if (l != null)
+                  l.onStockUpdated(p[1], Boolean.parseBoolean(p[2]));
             }
          }
-         default -> listener.onUnknownMessage(header);
+         default -> {
+            MessageListener l = listener;
+            if (l != null)
+               l.onUnknownMessage(header);
+         }
       }
    }
 
@@ -144,7 +179,9 @@ public class ClientConnection implements AutoCloseable {
          return;
       closed = true;
       closeQuietly();
-      listener.onDisconnected(reason);
+      MessageListener l = listener;
+      if (l != null)
+         l.onDisconnected(reason);
    }
 
    private void closeQuietly() {

@@ -1,29 +1,19 @@
-﻿feat(client): tambah ClientConnection, RoleLauncherUI, dan stub tiga peran
+﻿feat(customer): lengkapi CustomerUI dengan katalog bergambar, keranjang, dan status real-time
 
-Protokol (best architecture):
-- Tambah MENU_DATA_END di Protocol sebagai penanda akhir pengiriman menu
-- ClientHandler kirim MENU_DATA_END setelah semua MENU_DATA
-- OrderManager simpan menuOrder list agar urutan M01..M06 deterministik
+- MenuItemData: DTO immutable untuk buffer menu di client
+- ClientConnection: buffer menu + replay di setListener (atasi race listener)
+- ui/MenuCardPanel: kartu menu bergambar dengan qty spinner dan tombol Tambah
+- ui/CartTableModel: model JTable keranjang dengan akumulasi qty per menuId
+- CustomerUI: tulis ulang penuh
+  - Katalog FlowLayout MenuCardPanel
+  - Keranjang JTable dengan hapus/kosongkan/total live
+  - Kolom catatan + tombol Kirim Pesanan (CREATE_ORDER)
+  - Panel status berubah warna per OrderStatus (kuning/biru/oranye/hijau/merah)
+  - Tombol Simpan Struk aktif setelah DIPROSES_DAPUR, tulis struk_<orderId>.txt
+  - Reaksi STOCK_UPDATED menonaktifkan kartu menu yang habis
+  - Beep saat SIAP_DIAMBIL
 
-Client baru:
-- MessageListener: interface callback untuk semua pesan server
-- ClientConnection: Socket + DataInputStream/DataOutputStream, listener thread daemon,
-  send() thread-safe via synchronized(dos), setListener() untuk mengganti callback
-  ketika UI peran aktif
-- RoleLauncherUI: Swing launcher input IP/port/role/identifier, koneksi di background,
-  buka UI sesuai peran setelah terhubung
-- CustomerUI, CashierUI, KitchenUI: stub minimal yang membuktikan konektivitas
-  end-to-end. Konten penuh (katalog bergambar, keranjang, tabel antrean) menyusul
-  di Iterasi 4-6
-
-Perbaikan pendukung:
-- scripts/test-client.ps1 kembali ke pola loop MENU_DATA_END (tanpa parameter MenuCount)
-- scripts/test-cashier.ps1 baru untuk uji VERIFY_PAYMENT dan CANCEL_ORDER
-- CustomerUI: perbaiki pesan sambutan (sebelumnya tercopy dari KitchenUI)
-
-Verifikasi end-to-end:
-- 31 unit test lulus
-- GUI ketiga peran terbuka dan menerima broadcast ORDER_CREATED dan ORDER_STATUS_UPDATED
-- scripts/test-client.ps1 menerima MENU_DATA_END dan berhasil membuat pesanan ORD-1
-- scripts/test-cashier.ps1 berhasil VERIFY_PAYMENT ORD-1 -> DIPROSES_DAPUR
-- Broadcast DIPROSES_DAPUR terlihat di jendela Kasir dan Dapur
+Skrip uji:
+- scripts/test-toggle-stock.ps1: pakai [switch] -Habis untuk hindari
+  masalah parsing $false pada powershell.exe -File
+- scripts/test-kitchen.ps1: UPDATE_COOK_STATUS dengan -Action cook/ready
