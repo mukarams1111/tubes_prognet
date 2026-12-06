@@ -31,91 +31,92 @@
         </dependency>
     </dependencies>
 
-    <build>
-        <finalName>KantinQueue</finalName>
-        <plugins>
-            <!-- Compiler: pastikan Java 17 -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.13.0</version>
-                <configuration>
-                    <release>17</release>
-                </configuration>
-            </plugin>
+<build>
+    <finalName>KantinQueue-1.0</finalName>
+    <plugins>
+        <!-- Compiler -->
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <version>3.13.0</version>
+            <configuration>
+                <release>17</release>
+            </configuration>
+        </plugin>
 
-            <!-- Surefire: jalankan JUnit 5 -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.2.5</version>
-            </plugin>
+        <!-- Surefire -->
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <version>3.2.5</version>
+        </plugin>
 
-            <!-- Exec: jalankan server/client via mvn exec:java@server / @client -->
-            <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>exec-maven-plugin</artifactId>
-                <version>3.2.0</version>
-                <executions>
-                    <execution>
-                        <id>server</id>
-                        <goals><goal>java</goal></goals>
-                        <configuration>
-                            <mainClass>kantinqueue.server.KantinServer</mainClass>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>client</id>
-                        <goals><goal>java</goal></goals>
-                        <configuration>
-                            <mainClass>kantinqueue.client.RoleLauncherUI</mainClass>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
+        <!-- Exec: tetap untuk development -->
+        <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <version>3.2.0</version>
+            <executions>
+                <execution>
+                    <id>server</id>
+                    <goals><goal>java</goal></goals>
+                    <configuration>
+                        <mainClass>kantinqueue.server.KantinServer</mainClass>
+                    </configuration>
+                </execution>
+                <execution>
+                    <id>client</id>
+                    <goals><goal>java</goal></goals>
+                    <configuration>
+                        <mainClass>kantinqueue.client.RoleLauncherUI</mainClass>
+                    </configuration>
+                </execution>
+            </executions>
+        </plugin>
 
-            <!-- Shade: fat jar (dipakai di Iterasi 8) -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.5.3</version>
-                <executions>
-                    <execution>
-                        <phase>package</phase>
-                        <goals><goal>shade</goal></goals>
-                        <configuration>
-                            <transformers>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>kantinqueue.client.RoleLauncherUI</mainClass>
-                                </transformer>
-                            </transformers>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
+        <!-- Shade: fat jar dengan Main-Class = RoleLauncherUI -->
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-shade-plugin</artifactId>
+            <version>3.5.3</version>
+            <executions>
+                <execution>
+                    <phase>package</phase>
+                    <goals><goal>shade</goal></goals>
+                    <configuration>
+                        <createDependencyReducedPom>false</createDependencyReducedPom>
+                        <transformers>
+                            <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                <mainClass>kantinqueue.client.RoleLauncherUI</mainClass>
+                            </transformer>
+                        </transformers>
+                    </configuration>
+                </execution>
+            </executions>
+        </plugin>
 
-            <!-- Resources: salin folder assets/ ke target/ -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-resources-plugin</artifactId>
-                <version>3.3.1</version>
-                <executions>
-                    <execution>
-                        <id>copy-assets</id>
-                        <phase>process-resources</phase>
-                        <goals><goal>copy-resources</goal></goals>
-                        <configuration>
-                            <outputDirectory>${project.build.directory}/assets</outputDirectory>
-                            <resources>
-                                <resource>
-                                    <directory>assets</directory>
-                                    <filtering>false</filtering>
-                                </resource>
-                            </resources>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-        </plugins>
-    </build>
+        <!-- Resources: salin assets/ ke target/assets/ dan ke dalam jar -->
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-resources-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions>
+                <execution>
+                    <id>copy-assets</id>
+                    <phase>process-resources</phase>
+                    <goals><goal>copy-resources</goal></goals>
+                    <configuration>
+                        <outputDirectory>${project.build.directory}/assets</outputDirectory>
+                        <resources>
+                            <resource>
+                                <directory>assets</directory>
+                                <filtering>false</filtering>
+                            </resource>
+                        </resources>
+                    </configuration>
+                </execution>
+            </executions>
+        </plugin>
+    </plugins>
+</build>
 </project>

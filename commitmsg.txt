@@ -1,18 +1,27 @@
-﻿fix(client): listener thread tidak boleh mati karena exception di dispatch
+﻿chore(packaging): fat jar, skrip launcher, aset menu, dan README
 
-Masalah: ClientConnection.listenLoop hanya menangkap IOException.
-RuntimeException dari dispatch() atau dari callback listener (NPE, dsb.)
-menjatuhkan listener thread, sehingga semua pesan server berikutnya tidak
-diproses. Gejala: UI Pembeli stuck di "Mengirim Pesanan" meskipun server
-sudah membuat pesanan dan mengirim ORDER_CREATED + status updates.
+Build:
+- pom.xml: finalName KantinQueue-1.0, shade plugin dengan Main-Class
+  RoleLauncherUI, tetap menyertakan exec plugin untuk development
+- resources plugin menyalin assets/ ke target/assets/ agar gambar menu
+  tersedia di fat jar
 
-Perbaikan:
-- ClientConnection.listenLoop: pisahkan readUTF dan dispatch ke try-catch
-  terpisah. Semua Exception dari dispatch ditangkap, dicetak ke stderr,
-  dan loop lanjut baca pesan berikutnya.
-- CustomerUI.onOrderCreated: guard null untuk itemsDetail & catatan,
-  update state UI dalam try-catch terpisah dari dialog agar dialog error
-  tidak menggagalkan update UI.
-- CustomerUI.applyStatusVisual: guard null untuk currentItemsDetail &
-  currentCatatan.
-- Protocol.split: guard null -> return empty array.
+Aset:
+- scripts/generate-placeholder-images.ps1: generate 6 gambar menu 400x300
+  dengan .NET System.Drawing (warna + label nama menu)
+
+Launcher:
+- scripts/run-server.bat/.sh: jalankan fat jar dengan main class
+  KantinServer, terima argumen port opsional (default 5555)
+- scripts/run-client.bat/.sh: jalankan fat jar (main class RoleLauncherUI)
+
+Dokumentasi:
+- README.md: fitur per peran, arsitektur, siklus hidup pesanan, build & run,
+  protokol jaringan (tabel perintah), testing, struktur folder, lisensi
+- .gitignore: abaikan target/, *.jar (kecuali lib/), artefak runtime
+  (server_log.txt, rekap_penjualan.csv, struk_*.txt)
+
+Verifikasi:
+- mvn clean package menghasilkan fat jar + assets
+- 6 gambar menu tersedia dan tampil di UI Pembeli
+- Demo end-to-end 12 langkah berjalan tanpa error

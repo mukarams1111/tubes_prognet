@@ -27,3 +27,20 @@ assets/menu_images/*.tmp
 # OS
 .DS_Store
 Thumbs.db
+
+# Build artifacts
+*.jar
+!lib/*.jar
+target/
+
+# Runtime artifacts
+server_log.txt
+rekap_penjualan.csv
+struk_*.txt
+
+# Asset placeholders (opsional, jika ingin regenerate)
+# assets/menu_images/*.png
+
+# OS
+.DS_Store
+Thumbs.db
